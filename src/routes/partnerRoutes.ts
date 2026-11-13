@@ -1,0 +1,146 @@
+import { Router, Response, NextFunction } from 'express';
+import { partnerVerificationService } from '../services/partnerVerificationService';
+import { verifyPartnerSchema } from '../schemas';
+import { authenticateAdmin } from '../middlewares/auth';
+import { AuthenticatedRequest } from '../types';
+
+const router = Router();
+
+router.use(authenticateAdmin);
+
+// GET /api/v1/admin/partners
+router.get('/', async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const status = req.query.status as string | undefined;
+    const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
+    const skip = req.query.skip ? parseInt(req.query.skip as string, 10) : undefined;
+
+    const partners = await partnerVerificationService.getPartners({ status, limit, skip });
+    res.status(200).json({
+      success: true,
+      message: 'Partners list retrieved successfully',
+      total: partners.length,
+      data: partners,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/admin/partners/pending
+router.get('/pending', async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
+    const skip = req.query.skip ? parseInt(req.query.skip as string, 10) : undefined;
+
+    const partners = await partnerVerificationService.getPartners({ status: 'pending', limit, skip });
+    res.status(200).json({
+      success: true,
+      message: 'Pending partner applications retrieved',
+      total: partners.length,
+      data: partners,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/admin/partners/:partnerId
+router.get('/:partnerId', async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const partner = await partnerVerificationService.getPartnerById(req.params.partnerId);
+    res.status(200).json({
+      success: true,
+      message: 'Partner details retrieved',
+      data: partner,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/v1/admin/partners/:user_id/verify
+router.post(
+  '/:user_id/verify',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const validated = verifyPartnerSchema.parse(req.body);
+      const partner = await partnerVerificationService.verifyPartner(
+        req.params.user_id,
+        validated.status,
+        validated.rejection_reason
+      );
+      res.status(200).json({
+        success: true,
+        message: `Partner application ${validated.status} successfully`,
+        data: partner,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// POST /api/v1/admin/partners/:partnerId/approve
+router.post(
+  '/:partnerId/approve',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const partner = await partnerVerificationService.verifyPartner(
+        req.params.partnerId,
+        'approved'
+      );
+      res.status(200).json({
+        success: true,
+        message: 'Partner application approved successfully',
+        data: partner,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// POST /api/v1/admin/partners/:partnerId/reject
+router.post(
+  '/:partnerId/reject',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const reason = req.body.rejection_reason || req.body.reason;
+      const partner = await partnerVerificationService.verifyPartner(
+        req.params.partnerId,
+        'rejected',
+        reason
+      );
+      res.status(200).json({
+        success: true,
+        message: 'Partner application rejected',
+        data: partner,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// PATCH /api/v1/admin/partners/:partnerId
+router.patch(
+  '/:partnerId',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const partner = await partnerVerificationService.updatePartnerDetails(
+        req.params.partnerId,
+        req.body
+      );
+      res.status(200).json({
+        success: true,
+        message: 'Partner details updated successfully',
+        data: partner,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+export default router;

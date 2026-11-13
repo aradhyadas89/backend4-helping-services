@@ -1,0 +1,21 @@
+version: '3.8'
+
+services:
+  backend4-admin:
+    build: .
+    container_name: helping-services-backend4-admin
+    restart: unless-stopped
+    ports:
+      - "8003:8003"
+    environment:
+      - NODE_ENV=production
+      - PORT=8003
+      - HOST=0.0.0.0
+    env_file:
+      - .env
+    networks:
+      - helping-services-net
+
+networks:
+  helping-services-net:
+    driver: bridge

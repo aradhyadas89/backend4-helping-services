@@ -1,0 +1,100 @@
+import express, { Application, Request, Response } from 'express';
+import path from 'path';
+import helmet from 'helmet';
+import cors from 'cors';
+import compression from 'compression';
+import morgan from 'morgan';
+import rateLimit from 'express-rate-limit';
+import { env } from './config/env';
+import apiRouter from './routes';
+import { correlationMiddleware } from './middlewares/correlation';
+import { errorHandler, NotFoundException } from './middlewares/errorHandler';
+
+export function createApp(): Application {
+  const app: Application = express();
+
+  // 1. Security Headers with Cross-Origin Resource Sharing for static assets
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
+
+  // 2. CORS configuration
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin || env.CORS_ORIGINS.includes(origin) || env.CORS_ORIGINS.includes('*')) {
+          callback(null, true);
+        } else {
+          callback(null, true); // Dev & intranet sub-backends are permissive
+        }
+      },
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'x-correlation-id',
+        'x-admin-sub-backend-secret',
+      ],
+    })
+  );
+
+  // 3. Compression & JSON Parsers
+  app.use(compression());
+  app.use(express.json({ limit: '15mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '15mb' }));
+
+  // 4. Static Uploads Folder Serving
+  app.use('/uploads', express.static(path.resolve(process.cwd(), env.LOCAL_UPLOADS_DIR)));
+
+  // 5. Rate Limiter (Skipped in test environment)
+  if (process.env.NODE_ENV !== 'test') {
+    const limiter = rateLimit({
+      windowMs: 60 * 1000,
+      max: 600, // 600 requests per minute
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: {
+        success: false,
+        message: 'Rate limit exceeded. Please wait a moment before trying again.',
+      },
+    });
+    app.use(limiter);
+  }
+
+  // 6. Correlation & Request Tracing
+  app.use(correlationMiddleware);
+
+  // 7. HTTP Request Logging
+  if (process.env.NODE_ENV !== 'test') {
+    app.use(morgan(':date[iso] :method :url :status :response-time ms - :res[content-length]'));
+  }
+
+  // 8. Base Root Route
+  app.get('/', (_req: Request, res: Response) => {
+    res.json({
+      service: env.PROJECT_NAME,
+      version: env.VERSION,
+      role: 'admin-sub-backend',
+      status: 'operational',
+      docs: `${env.API_V1_STR}/health`,
+    });
+  });
+
+  // 9. Mount API v1 Router
+  app.use(env.API_V1_STR, apiRouter);
+
+  // 10. 404 Route Not Found Handler
+  app.use((req: Request, _res: Response, next) => {
+    next(new NotFoundException(`Route not found: ${req.method} ${req.originalUrl}`));
+  });
+
+  // 11. Centralized Error Handling Middleware
+  app.use(errorHandler);
+
+  return app;
+}
+
+export const app = createApp();

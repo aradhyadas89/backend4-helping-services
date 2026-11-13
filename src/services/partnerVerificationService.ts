@@ -1,0 +1,167 @@
+import bcrypt from 'bcryptjs';
+import { getPartnerModel } from '../models/Partner';
+import { NotFoundException, BadRequestException } from '../middlewares/errorHandler';
+import { generateUniquePartnerId, generateRandomPassword } from '../utils/idGenerator';
+import { emailService } from '../utils/emailService';
+import { adminWsGateway } from '../websocket/adminWebSocket';
+
+export const partnerVerificationService = {
+  async getPartners(params: { status?: string; limit?: number; skip?: number }): Promise<any[]> {
+    const PartnerModel = getPartnerModel();
+    const query: any = { isDeleted: false };
+
+    if (params.status && params.status !== 'all') {
+      query.approvalStatus = params.status;
+    }
+
+    const limit = Math.min(params.limit || 50, 200);
+    const skip = params.skip || 0;
+
+    const partners = await PartnerModel.find(query)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit);
+
+    return partners.map((p) => p.toJSON());
+  },
+
+  async getPartnerById(identifier: string): Promise<any> {
+    const PartnerModel = getPartnerModel();
+
+    let partner = null;
+    if (identifier.match(/^[0-9a-fA-F]{24}$/)) {
+      partner = await PartnerModel.findById(identifier);
+    }
+
+    if (!partner) {
+      partner = await PartnerModel.findOne({
+        $or: [{ partnerId: identifier }, { userId: identifier }],
+      });
+    }
+
+    if (!partner) {
+      throw new NotFoundException(`Partner application not found for identifier: ${identifier}`);
+    }
+
+    return partner.toJSON();
+  },
+
+  async verifyPartner(
+    identifier: string,
+    action: 'approved' | 'rejected' | 'pending',
+    rejectionReason?: string
+  ): Promise<any> {
+    const PartnerModel = getPartnerModel();
+
+    let partner = null;
+    if (identifier.match(/^[0-9a-fA-F]{24}$/)) {
+      partner = await PartnerModel.findById(identifier);
+    }
+
+    if (!partner) {
+      partner = await PartnerModel.findOne({
+        $or: [{ partnerId: identifier }, { userId: identifier }],
+      });
+    }
+
+    if (!partner) {
+      throw new NotFoundException(`Partner not found with ID: ${identifier}`);
+    }
+
+    if (action === 'approved') {
+      // If partner doesn't have an official 6-digit Pxxxxx ID yet, generate one
+      let partnerId = partner.partnerId;
+      if (!partnerId || !partnerId.startsWith('P')) {
+        partnerId = await generateUniquePartnerId();
+        partner.partnerId = partnerId;
+      }
+
+      // Generate a temporary credential password
+      const tempPassword = generateRandomPassword(8);
+      const salt = await bcrypt.genSalt(10);
+      partner.passwordHash = await bcrypt.hash(tempPassword, salt);
+
+      partner.approvalStatus = 'approved';
+      partner.kycStatus = 'approved';
+      partner.approvedAt = new Date();
+      partner.rejectionReason = null;
+      await partner.save();
+
+      // Dispatch official Welcome Email
+      await emailService.sendPartnerApprovalEmail(
+        partner.email,
+        partner.name,
+        partnerId,
+        tempPassword
+      );
+
+      // Broadcast event to WebSocket
+      adminWsGateway.broadcast('partner_verified', {
+        partner_id: partnerId,
+        name: partner.name,
+        status: 'approved',
+      });
+
+      const json = partner.toJSON();
+      // Include temporary password once for administrative visibility
+      (json as any).generated_temp_password = tempPassword;
+      return json;
+    } else if (action === 'rejected') {
+      const reason =
+        rejectionReason || 'Submitted identification or tax documents do not meet verification criteria.';
+
+      partner.approvalStatus = 'rejected';
+      partner.kycStatus = 'rejected';
+      partner.rejectedAt = new Date();
+      partner.rejectionReason = reason;
+      await partner.save();
+
+      // Dispatch Rejection Email
+      await emailService.sendPartnerRejectionEmail(partner.email, partner.name, reason);
+
+      adminWsGateway.broadcast('partner_verified', {
+        id: partner._id,
+        name: partner.name,
+        status: 'rejected',
+        reason,
+      });
+
+      return partner.toJSON();
+    } else {
+      partner.approvalStatus = 'pending';
+      partner.kycStatus = 'submitted';
+      await partner.save();
+      return partner.toJSON();
+    }
+  },
+
+  async updatePartnerDetails(identifier: string, updateData: any): Promise<any> {
+    const PartnerModel = getPartnerModel();
+
+    let partner = null;
+    if (identifier.match(/^[0-9a-fA-F]{24}$/)) {
+      partner = await PartnerModel.findById(identifier);
+    }
+    if (!partner) {
+      partner = await PartnerModel.findOne({
+        $or: [{ partnerId: identifier }, { userId: identifier }],
+      });
+    }
+
+    if (!partner) {
+      throw new NotFoundException(`Partner not found: ${identifier}`);
+    }
+
+    // Assign allowable fields
+    if (updateData.name) partner.name = updateData.name;
+    if (updateData.phone) partner.phone = updateData.phone;
+    if (updateData.delivery_mode) partner.deliveryMode = updateData.delivery_mode;
+    if (updateData.current_address) partner.currentAddress = updateData.current_address;
+    if (updateData.permanent_address) partner.permanentAddress = updateData.permanent_address;
+    if (updateData.college) partner.collegeName = updateData.college;
+    if (updateData.is_blocked !== undefined) partner.isBlocked = Boolean(updateData.is_blocked);
+
+    await partner.save();
+    return partner.toJSON();
+  },
+};
