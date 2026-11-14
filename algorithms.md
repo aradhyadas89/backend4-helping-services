@@ -237,4 +237,33 @@ To prevent double-spending or wallet corruption on payout approvals:
    guaranteeing mathematical ledger conservation:
    $$\Delta \text{Balance}_{\text{ledger}} = 0$$
 
+---
+
+## 9. Partner Suspension & Real-Time Fleet Isolation State Machine
+
+When an administrator freezes a partner account via `togglePartnerBlock(partnerId, isBlocked, reason)`:
+1. **Atomic Ingress Guard**:
+   $$\text{Partner}.\text{isBlocked} \leftarrow \text{true}$$
+2. **Immediate Fleet Eviction**:
+   $$\text{Partner}.\text{isOnline} \leftarrow \text{false}$$
+   preventing proximity matching engines from dispatching new active orders to the rider.
+3. **Real-Time WebSocket Broadcast**:
+   Dispatches event `partner_status_changed` to immediately synchronize operational dashboards and disconnect the partner's active navigation session.
+4. **Immutable Audit Ledger**:
+   Records `BLOCK_PARTNER` with operator email, timestamp, and audit trail metadata.
+
+---
+
+## 10. Administrative Order Transition Graph & Immutability Protection
+
+Orders follow a directed acyclic state transition graph:
+$$\text{pending} \rightarrow \text{ringing} \rightarrow \text{accepted} \rightarrow \text{assigned} \rightarrow \text{document\_picked\_up} \rightarrow \text{out\_for\_delivery} \rightarrow \text{delivered}$$
+or transition to terminal state $\text{cancelled}$.
+
+### Terminal State Immutability
+Once $\text{status} = \text{delivered}$, any reverse state modification is rejected:
+$$\text{If } \text{order.status} = \text{'delivered'} \wedge \text{targetStatus} \ne \text{'delivered'} \implies \text{Throw BadRequestException}$$
+protecting customer fulfillment records, billing reconciliations, and payout allocations from accidental rollbacks.
+
+
 
