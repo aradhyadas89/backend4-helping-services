@@ -5,6 +5,7 @@ import { getOrderModel } from '../models/Order';
 import { getWithdrawalRequestModel } from '../models/WithdrawalRequest';
 import { getSupportTicketModel } from '../models/SupportTicket';
 import { cacheService } from '../config/redis';
+import { mapplsService } from './mapplsService';
 
 export const dashboardService = {
   async getDashboardData(): Promise<any> {
@@ -121,73 +122,46 @@ export const dashboardService = {
     return result;
   },
 
+  /**
+   * Real-time GPS location feed powered by Mappls (MapmyIndia).
+   * Streams live coordinates, heading, speed and trips for both Users and Delivery Partners.
+   */
   async getMapFeed(): Promise<any> {
-    const UserModel = getUserModel();
-    const PartnerModel = getPartnerModel();
-    const OrderModel = getOrderModel();
-
-    const [onlinePartners, activeOrders, liveUsers] = await Promise.all([
-      PartnerModel.find({
-        isOnline: true,
-        isBlocked: false,
-        isDeleted: false,
-      })
-        .select('name partnerId phone currentLocation deliveryMode rating')
-        .lean()
-        .catch(() => []),
-      OrderModel.find({
-        status: { $in: ['ringing', 'assigned', 'document_picked_up', 'out_for_delivery'] },
-      })
-        .select('order_id status partner_id delivery_address total_amount')
-        .limit(50)
-        .lean()
-        .catch(() => []),
-      UserModel.find({
-        is_active: true,
-        'lastLocation.coordinates': { $exists: true },
-      })
-        .select('name email phone college lastLocation isOnline')
-        .limit(50)
-        .lean()
-        .catch(() => []),
-    ]);
+    const feed = await mapplsService.getLiveMapFeed();
 
     return {
-      partners: onlinePartners.map((p: any) => {
-        const coords = p.currentLocation?.coordinates || [88.3639, 22.5726];
-        const lat = coords[1] || 22.5726;
-        const lng = coords[0] || 88.3639;
-        return {
-          id: p._id,
-          partner_id: p.partnerId,
-          name: p.name,
-          phone: p.phone,
-          vehicle: p.deliveryMode,
-          coordinates: coords,
-          latitude: lat,
-          longitude: lng,
-          google_maps_embed_url: `https://maps.google.com/maps?q=${lat},${lng}&hl=en&z=16&output=embed`,
-          last_updated: p.currentLocation?.lastUpdated || new Date(),
-        };
-      }),
-      users: liveUsers.map((u: any) => {
-        const coords = u.lastLocation?.coordinates || [88.3639, 22.5726];
-        const lat = coords[1] || 22.5726;
-        const lng = coords[0] || 88.3639;
-        return {
-          id: u._id,
-          name: u.name,
-          email: u.email,
-          phone: u.phone,
-          college: u.college,
-          coordinates: coords,
-          latitude: lat,
-          longitude: lng,
-          google_maps_embed_url: `https://maps.google.com/maps?q=${lat},${lng}&hl=en&z=16&output=embed`,
-          last_updated: u.lastLocation?.updatedAt || new Date(),
-        };
-      }),
-      active_orders: activeOrders,
+      mappls: feed.mappls,
+      partners: feed.partners.map((p) => ({
+        id: p.id,
+        partner_id: p.id,
+        name: p.name,
+        phone: p.phone,
+        vehicle: p.deliveryMode || 'bike',
+        deliveryMode: p.deliveryMode || 'bike',
+        coordinates: p.coordinates,
+        latitude: p.latitude,
+        longitude: p.longitude,
+        speed: p.speed,
+        heading: p.heading,
+        batteryLevel: p.batteryLevel,
+        status: p.status,
+        active_order_id: p.activeOrderId,
+        last_updated: p.lastUpdated,
+      })),
+      users: feed.users,
+      active_trips: feed.active_trips,
+      active_orders: feed.active_trips.map((t) => ({
+        order_id: t.orderId,
+        partner_id: t.partnerId,
+        partner_name: t.partnerName,
+        user_name: t.userName,
+        delivery_address: t.deliveryAddress,
+        status: t.status,
+        estimated_distance: t.estimatedDistanceMeters,
+        estimated_duration: t.estimatedDurationSeconds,
+      })),
+      total_online_partners: feed.total_online_partners,
+      total_active_users: feed.total_active_users,
     };
   },
 
