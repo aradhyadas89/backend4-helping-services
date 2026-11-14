@@ -12,6 +12,7 @@ import ratingRoutes from './ratingRoutes';
 import feedbackRoutes from './feedbackRoutes';
 import appControlRoutes, { adminAppControlRouter } from './appControlRoutes';
 import internalRoutes from './internalRoutes';
+import bridgeRoutes from './bridgeRoutes';
 
 const router = Router();
 
@@ -58,5 +59,8 @@ router.use('/app-control', appControlRoutes);
 
 // Inter-Service Internal Webhook Ingress
 router.use('/internal', internalRoutes);
+
+// 2-Database Interconnection Bridge
+router.use('/admin/bridge', bridgeRoutes);
 
 export default router;

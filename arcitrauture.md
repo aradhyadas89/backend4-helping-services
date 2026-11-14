@@ -28,64 +28,64 @@ flowchart TD
     subgraph CloudStorage["Cloud Object Storage & External Services"]
         S3Storage["Cloudflare R2 / Supabase S3 Storage<br/>(Product Images & Documents)"]
         EmailService["Nodemailer SMTP Transporter<br/>(Admin OTPs, Partner Credentials & Rejection Notices)"]
+        GoogleSheets["Google Sheets Service<br/>(KYC Roster & Financial Ledger Mirror)"]
     end
 
-    subgraph DataTier["3 Interconnected Databases Tier"]
+    subgraph MainDBTier["Main Backend Databases Tier"]
+        MainCoreDB[("Main Core DB<br/>helping_services_core")]
+        MainCatalogDB[("Main Catalog DB<br/>helping_services_catalog")]
+        MainAnalyticsDB[("Main Analytics DB<br/>helping_services_analytics")]
+    end
+
+    subgraph Sub4DataTier["Sub-Backend 4: 2 Dedicated Interconnected Databases Tier"]
         RedisCluster["Upstash Redis / Distributed Cache<br/>• Dashboard KPI Cache (15s)<br/>• Rate Limiting & Admin Tokens"]
-        CoreDB[("Database 1: Core Platform DB<br/>cluster0.pyawg8c.mongodb.net (helping_services_core)<br/>• Master Users & Identities<br/>• Roles & Permissions")]
-        CatalogDB[("Database 2: Product Catalog DB<br/>cluster0.vmzf51i.mongodb.net (helping_services_catalog)<br/>• Commercial Product Catalog<br/>• Inventory Counts & Categories")]
-        PartnerDB[("Database 3: Operations & Partner DB<br/>cluster0.ahrotxv.mongodb.net (helping_services_partner)<br/>• Delivery Partners & KYC Submissions<br/>• Orders & Status Transitions<br/>• Wallets & Withdrawal Requests<br/>• Support Tickets, Ratings & Feedbacks<br/>• AppControl Maintenance State")]
-        CoreDB <-->|"Cross-DB Bridge"| CatalogDB
-        CatalogDB <-->|"Cross-DB Bridge"| PartnerDB
-        PartnerDB <-->|"Cross-DB Bridge"| CoreDB
+        
+        Sub4GovDB[("Database 1: Admin Governance & Catalog DB<br/>(helping_sub4_admin_governance)<br/>• Master Users & Admin Identities<br/>• Product Catalog & Categories<br/>• Admin OTPs & Security Audit Logs")]
+        
+        Sub4OpsDB[("Database 2: Admin Operations & Fleet DB<br/>(helping_sub4_admin_operations)<br/>• Delivery Partners & KYC Submissions<br/>• Orders & Status Transitions<br/>• Partner Wallets & Payouts Escrow<br/>• Support Tickets, Ratings & Feedbacks<br/>• AppControl Emergency Killswitch")]
+        
+        Sub4GovDB <==>|"CrossDatabaseBridgeService<br/>(Parallel Non-Blocking Hydration)"| Sub4OpsDB
     end
 
     AdminHub -->|REST API & WSS| Gateway
     Gateway --> AdminBackend
     AdminBackend <-->|Distributed Cache| RedisCluster
-    AdminBackend <-->|Connection Pool: getCoreDb()| CoreDB
-    AdminBackend <-->|Connection Pool: getCatalogDb()| CatalogDB
-    AdminBackend <-->|Connection Pool: getPartnerDb()| PartnerDB
+    AdminBackend <-->|Connection Pool: getAdminGovernanceDb()| Sub4GovDB
+    AdminBackend <-->|Connection Pool: getAdminOperationsDb()| Sub4OpsDB
     AdminBackend -->|Upload & Stream Assets| S3Storage
     AdminBackend -->|Dispatch Emails| EmailService
+    AdminBackend -->|Audit Ledger Mirror| GoogleSheets
     AdminBackend -.->|Inter-Service Secret| PartnerBackend
     AdminBackend -.->|Inter-Service Secret| MainBackend
 ```
 
 ---
 
-## 2. 3 Interconnected Databases Architecture
+## 2. 2 Interconnected Databases Architecture
 
-The Admin Sub-Backend connects to a high-throughput **triple-database clustered topology** using separate, dedicated Mongoose connection pools managed in `src/config/database.ts`:
+Sub-Backend 4 operates with **2 dedicated databases** that are physically isolated from the main backend databases (`helping_services_core`, `helping_services_catalog`, `helping_services_analytics`). This guarantees that heavy administrative aggregations, KYC document reviews, and executive reporting never degrade high-frequency student checkout transactions:
 
 ```
 +----------------------------------------------------------------------------------------------------+
-| DATABASE 1: CORE PLATFORM DB (helping_services_core) — cluster0.pyawg8c.mongodb.net                |
+| DATABASE 1: ADMIN GOVERNANCE & CATALOG DB (helping_sub4_admin_governance)                         |
 +----------------------------------------------------------------------------------------------------+
-| Accessor: getCoreDb()                                                                              |
-| Primary Responsibility: Master identity, customer profiles, student verification & user roles      |
+| Accessor: getAdminGovernanceDb() (aliases: getCoreDb(), getCatalogDb())                            |
+| Primary Responsibility: Master identity governance, commercial product catalog, audit logs          |
 | Collections:                                                                                       |
 |   - `User`: Customer profiles, phone numbers, roles ('user' | 'partner' | 'admin'), active states   |
-+----------------------------------------------------------------------------------------------------+
-                                                ^
-                                                |  Interconnected Multi-Database Bridge
-                                                v
-+----------------------------------------------------------------------------------------------------+
-| DATABASE 2: PRODUCT CATALOG DB (helping_services_catalog) — cluster0.vmzf51i.mongodb.net          |
-+----------------------------------------------------------------------------------------------------+
-| Accessor: getCatalogDb()                                                                           |
-| Primary Responsibility: Commercial catalog, pricing in ₹, inventory stock counts & images           |
-| Collections:                                                                                       |
-|   - `Product`: Item names, categories, prices, discounts, stock quantities, and image URLs          |
+|   - `Product`: Item names, categories, prices in ₹, stock counts, image URLs, active flags         |
 |   - `Category`: Category hierarchies, slugs, and display sorting order                             |
+|   - `AdminOtp`: One-time passcodes for administrative multi-factor email authentication            |
+|   - `AdminAuditLog`: Immutable audit trail for partner approvals, payouts, and killswitch actions  |
 +----------------------------------------------------------------------------------------------------+
                                                 ^
-                                                |  Interconnected Multi-Database Bridge
+                                                |  Interconnected via CrossDatabaseBridgeService
+                                                |  (Parallel Non-Blocking In-Memory Hydration)
                                                 v
 +----------------------------------------------------------------------------------------------------+
-| DATABASE 3: OPERATIONS & PARTNER DB (helping_services_partner) — cluster0.ahrotxv.mongodb.net      |
+| DATABASE 2: ADMIN OPERATIONS & FLEET DB (helping_sub4_admin_operations)                           |
 +----------------------------------------------------------------------------------------------------+
-| Accessor: getPartnerDb()                                                                           |
+| Accessor: getAdminOperationsDb() (alias: getPartnerDb())                                           |
 | Primary Responsibility: Partner KYC verification, live orders, wallet escrow, support & killswitch |
 | Collections:                                                                                       |
 |   - `Partner`: KYC dossier (Aadhaar, PAN, selfie), 6-digit Pxxxxx ID, approval status, GPS points   |
@@ -96,9 +96,14 @@ The Admin Sub-Backend connects to a high-throughput **triple-database clustered 
 |   - `Rating`: Customer delivery ratings, reviews, moderation flags (is_hidden)                     |
 |   - `Feedback`: In-app user feedback, category distribution, official administrative replies       |
 |   - `AppControl`: Maintenance mode toggle for user and partner applications                        |
-|   - `AdminOtp`: One-time passcodes for administrative multi-factor email authentication            |
 +----------------------------------------------------------------------------------------------------+
 ```
+
+### Interconnection via `CrossDatabaseBridgeService`
+Because MongoDB does not allow cross-database or cross-cluster `$lookup` stages on separate connection pools without Atlas Data Federation, Sub-Backend 4 uses `CrossDatabaseBridgeService` to achieve high-performance referential joins:
+1. **Enriched Orders (`GET /api/v1/admin/bridge/order/:order_id/enriched`)**: Queries Database 2 for the order, then simultaneously executes parallel queries against Database 1 to hydrate the customer's full academic profile and real-time product inventory counts.
+2. **Enriched Partner Dossiers (`GET /api/v1/admin/bridge/partner/:partner_id/dossier`)**: Queries Database 2 for the partner KYC record and wallet ledger, then joins with Database 1 to verify student registration and campus identity.
+3. **Interconnection Statistics (`GET /api/v1/admin/bridge/stats`)**: Validates live socket states, pool capacities, and collection sets across both databases.
 
 ---
 
@@ -110,31 +115,37 @@ sequenceDiagram
     actor Admin as Operations Admin
     participant Frontend as Admin Management Panel
     participant Backend4 as Admin Sub-Backend (P8003)
-    participant PartnerDB as Partner Operations DB
+    participant GovDB as Database 1 (Governance)
+    participant OpsDB as Database 2 (Operations)
     participant Email as Nodemailer SMTP Service
+    participant Sheets as Google Sheets Ledger
     participant WebSocket as Admin WS Gateway (/ws/admin)
     actor Partner as Delivery Partner
 
     Admin->>Frontend: Open Pending Partner Applications
     Frontend->>Backend4: GET /api/v1/admin/partners/pending
-    Backend4->>PartnerDB: Query { approvalStatus: 'pending' }
-    PartnerDB-->>Backend4: Return partner dossiers + KYC URLs
+    Backend4->>OpsDB: Query { approvalStatus: 'pending' }
+    OpsDB-->>Backend4: Return partner dossiers + KYC URLs
     Backend4-->>Frontend: Render partner cards with Aadhaar/PAN/Selfie
     
     Admin->>Frontend: Inspect documents and click [APPROVE]
     Frontend->>Backend4: POST /api/v1/admin/partners/:user_id/verify { status: 'approved' }
     
-    Backend4->>PartnerDB: Query highest numeric Pxxxxx identifier
-    PartnerDB-->>Backend4: Return latest ID (e.g. P10005)
+    Backend4->>OpsDB: Query highest numeric Pxxxxx identifier
+    OpsDB-->>Backend4: Return latest ID (e.g. P10005)
     Backend4->>Backend4: Generate next ID: P10006
     Backend4->>Backend4: Generate temporary password & hash via bcrypt
     
-    Backend4->>PartnerDB: Update { partnerId: 'P10006', approvalStatus: 'approved', kycStatus: 'approved', passwordHash }
-    PartnerDB-->>Backend4: Acknowledge write
+    Backend4->>OpsDB: Update { partnerId: 'P10006', approvalStatus: 'approved', kycStatus: 'approved', passwordHash }
+    OpsDB-->>Backend4: Acknowledge write
+    
+    Backend4->>GovDB: Log Administrative Action in AdminAuditLog
+    GovDB-->>Backend4: Acknowledge audit record
     
     Backend4->>Email: Send Welcome Email (Partner ID + Temp Password)
     Email-->>Partner: Receive credentials & download link
     
+    Backend4->>Sheets: Append/Update Partner in Google Sheets
     Backend4->>WebSocket: Broadcast 'partner_verified' event
     WebSocket-->>Frontend: Live update dashboard counters
     
@@ -151,13 +162,15 @@ sequenceDiagram
     actor Admin as Operations Admin
     participant Frontend as Admin Management Panel
     participant Backend4 as Admin Sub-Backend (P8003)
-    participant PartnerDB as Partner Operations DB
+    participant GovDB as Database 1 (Governance)
+    participant OpsDB as Database 2 (Operations)
     participant WebSocket as Admin WS Gateway
     actor MobileClient as User & Partner Mobile Apps
 
     Admin->>Frontend: Trigger "Stop Customer App"
     Frontend->>Backend4: POST /api/v1/admin/app-control/user/stop { title, message }
-    Backend4->>PartnerDB: Upsert AppControl { user_app.is_stopped: true }
+    Backend4->>OpsDB: Upsert AppControl { user_app.is_stopped: true }
+    Backend4->>GovDB: Record Killswitch action in AdminAuditLog
     Backend4->>WebSocket: Broadcast 'app_control_changed'
     Backend4-->>Frontend: 200 OK (User App Paused)
 

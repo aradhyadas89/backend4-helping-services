@@ -23,9 +23,15 @@ const commonConnectionOptions: ConnectOptions = {
   family: 4,
 };
 
-let coreConnection: Connection | null = null;
-let catalogConnection: Connection | null = null;
-let partnerConnection: Connection | null = null;
+/**
+ * 2 Interconnected Databases Architecture for Sub-Backend 4:
+ * Database 1: Admin Governance & Catalog DB (helping_sub4_admin_governance)
+ *   - Users, Products, Categories, AdminOtp, AdminAuditLog
+ * Database 2: Admin Operations & Fleet DB (helping_sub4_admin_operations)
+ *   - Partners, Orders, Wallets, Withdrawals, Tickets, Ratings, Feedback, AppControl
+ */
+let governanceConnection: Connection | null = null;
+let operationsConnection: Connection | null = null;
 
 function maskMongoUri(uri: string): string {
   return uri.replace(/\/\/([^:]+):([^@]+)@/, '//$1:***@');
@@ -36,85 +42,86 @@ export async function connectDB(): Promise<void> {
     if (mongoose.connection.readyState === 0) {
       await mongoose.connect(env.MONGODB_URL, commonConnectionOptions);
     }
-    coreConnection = mongoose.connection;
-    catalogConnection = mongoose.connection;
-    partnerConnection = mongoose.connection;
-    logger.info('Connected to in-memory test database (unified connections)');
+    governanceConnection = mongoose.connection;
+    operationsConnection = mongoose.connection;
+    logger.info('Connected to in-memory test database (unified 2-database simulation)');
     return;
   }
 
   try {
-    // Check if separate cluster URLs are provided
-    const coreUri = env.MONGODB_CORE_URL || env.MONGODB_URL;
-    const catalogUri = env.MONGODB_CATALOG_URL || env.MONGODB_URL;
-    const partnerUri = env.MONGODB_PARTNER_URL || env.MONGODB_URL;
+    const governanceUri =
+      env.MONGODB_ADMIN_GOVERNANCE_URL ||
+      env.MONGODB_CORE_URL ||
+      env.MONGODB_CATALOG_URL ||
+      env.MONGODB_URL;
 
-    logger.info('Initializing 3-Database Clustered Infrastructure for Admin Sub-Backend:');
-    logger.info(`- Core DB: ${maskMongoUri(coreUri)} [${env.MONGODB_CORE_DB_NAME}]`);
-    logger.info(`- Catalog DB: ${maskMongoUri(catalogUri)} [${env.MONGODB_CATALOG_DB_NAME}]`);
-    logger.info(`- Partner/Ops DB: ${maskMongoUri(partnerUri)} [${env.MONGODB_PARTNER_DB_NAME}]`);
+    const operationsUri =
+      env.MONGODB_ADMIN_OPERATIONS_URL ||
+      env.MONGODB_PARTNER_URL ||
+      env.MONGODB_ANALYTICS_URL ||
+      env.MONGODB_URL;
 
-    partnerConnection = mongoose.createConnection(partnerUri, {
+    logger.info('========================================================================');
+    logger.info('Initializing 2 Interconnected Databases Architecture for Admin Sub-Backend:');
+    logger.info(`- Database 1 [Admin Governance DB]: ${maskMongoUri(governanceUri)} [${env.MONGODB_ADMIN_GOVERNANCE_DB_NAME}]`);
+    logger.info(`- Database 2 [Admin Operations DB]: ${maskMongoUri(operationsUri)} [${env.MONGODB_ADMIN_OPERATIONS_DB_NAME}]`);
+    logger.info('========================================================================');
+
+    governanceConnection = mongoose.createConnection(governanceUri, {
       ...commonConnectionOptions,
-      dbName: env.MONGODB_PARTNER_DB_NAME,
+      dbName: env.MONGODB_ADMIN_GOVERNANCE_DB_NAME,
     });
 
-    coreConnection = mongoose.createConnection(coreUri, {
+    operationsConnection = mongoose.createConnection(operationsUri, {
       ...commonConnectionOptions,
-      dbName: env.MONGODB_CORE_DB_NAME,
-    });
-
-    catalogConnection = mongoose.createConnection(catalogUri, {
-      ...commonConnectionOptions,
-      dbName: env.MONGODB_CATALOG_DB_NAME,
+      dbName: env.MONGODB_ADMIN_OPERATIONS_DB_NAME,
     });
 
     await Promise.all([
-      partnerConnection.asPromise(),
-      coreConnection.asPromise(),
-      catalogConnection.asPromise(),
+      governanceConnection.asPromise(),
+      operationsConnection.asPromise(),
     ]);
 
-    logger.info('Successfully established connection to all 3 interconnected MongoDB clusters!');
+    logger.info(`Successfully connected to both dedicated databases:
+  - Database 1 (Governance): [${governanceConnection.name}]
+  - Database 2 (Operations): [${operationsConnection.name}]
+  - Status: Fully Interconnected via CrossDatabaseBridgeService`);
   } catch (error: any) {
-    logger.error('Failed to connect to one or more MongoDB clusters:', error.message);
+    logger.error('Failed to connect to one or both Sub-Backend 4 databases:', error.message);
     throw error;
   }
 }
 
-export function getCoreDb(): Connection {
-  if (!coreConnection) {
+// Accessors for Database 1 (Admin Governance & Catalog DB)
+export function getAdminGovernanceDb(): Connection {
+  if (!governanceConnection) {
     return mongoose.connection;
   }
-  return coreConnection;
+  return governanceConnection;
 }
+export const getGovernanceDb = getAdminGovernanceDb;
+export const getCoreDb = getAdminGovernanceDb;
+export const getCatalogDb = getAdminGovernanceDb;
 
-export function getCatalogDb(): Connection {
-  if (!catalogConnection) {
+// Accessors for Database 2 (Admin Operations & Fleet DB)
+export function getAdminOperationsDb(): Connection {
+  if (!operationsConnection) {
     return mongoose.connection;
   }
-  return catalogConnection;
+  return operationsConnection;
 }
-
-export function getPartnerDb(): Connection {
-  if (!partnerConnection) {
-    return mongoose.connection;
-  }
-  return partnerConnection;
-}
+export const getOperationsDb = getAdminOperationsDb;
+export const getPartnerDb = getAdminOperationsDb;
 
 export async function disconnectDB(): Promise<void> {
   const closePromises = [];
-  if (coreConnection && coreConnection !== mongoose.connection) {
-    closePromises.push(coreConnection.close());
+  if (governanceConnection && governanceConnection !== mongoose.connection) {
+    closePromises.push(governanceConnection.close());
   }
-  if (catalogConnection && catalogConnection !== mongoose.connection) {
-    closePromises.push(catalogConnection.close());
-  }
-  if (partnerConnection && partnerConnection !== mongoose.connection) {
-    closePromises.push(partnerConnection.close());
+  if (operationsConnection && operationsConnection !== mongoose.connection) {
+    closePromises.push(operationsConnection.close());
   }
   closePromises.push(mongoose.disconnect());
   await Promise.all(closePromises);
-  logger.info('All MongoDB connections closed.');
+  logger.info('All MongoDB connections for Sub-Backend 4 closed.');
 }

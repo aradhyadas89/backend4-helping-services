@@ -91,3 +91,20 @@ This document defines the administrative rules, access security controls, partne
 
 ### Rule 5.2: Public Splash Screen Check
 - The endpoint `GET /api/v1/app-control/status?app=user|partner` is unauthenticated and cached with zero TTL to ensure mobile client splash screens receive instantaneous maintenance updates.
+
+---
+
+## 6. 2-Database Topology & Cross-Database Referential Integrity Rules
+
+### Rule 6.1: Dedicated Cluster Isolation
+- The Admin Sub-Backend must connect exclusively to its own dedicated databases (`helping_sub4_admin_governance` and `helping_sub4_admin_operations`) and never run blocking administrative writes against customer checkout databases (`helping_services_core`, `helping_services_catalog`, `helping_services_analytics`).
+- Database 1 (`helping_sub4_admin_governance`) governs master users, admin credentials, product catalog, categories, OTPs, and audit logs.
+- Database 2 (`helping_sub4_admin_operations`) governs delivery partners, live orders, fleet wallets, withdrawal requests, support tickets, ratings, feedbacks, and app killswitches.
+
+### Rule 6.2: Cross-Database Referential Hydration via Bridge Service
+- Cross-database relationships (such as an Order in Database 2 referencing a User or Product in Database 1) must be resolved via `CrossDatabaseBridgeService` using asynchronous parallel lookups (`Promise.all`), avoiding blocking sequential queries or illegal cross-cluster `$lookup` stages.
+- The enriched bridge endpoints `/api/v1/admin/bridge/*` provide unified views of distributed records with zero cross-database locking.
+
+### Rule 6.3: Administrative Audit Trail Immutability
+- Every administrative mutation (partner verification, payout transition, product catalog modification, maintenance killswitch activation) must record an immutable entry in `AdminAuditLog` inside Database 1 (`helping_sub4_admin_governance`).
+- Audit logs contain the admin's email, target resource, action type, changes delta, IP address, and user-agent string.

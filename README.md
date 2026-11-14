@@ -14,10 +14,11 @@ The **Admin Sub-Backend** (`backend4-helping-services`, running on port **8003**
 ## 1. Core Architectural Pillars
 
 - **Zero-Trust Administrative Authentication**: Restricted OTP-based authentication via Nodemailer SMTP with 6-digit numeric passcodes, rate limits, attempt throttling, and signed JWT Bearer authorization.
-- **3-Database Interconnected Topology**:
-  1. **Core Database (`helping_services_core`)**: Master User profiles, campus IDs, and role permissions.
-  2. **Catalog Database (`helping_services_catalog`)**: Product inventory, pricing in ₹, categories, and tags.
-  3. **Operations & Partner Database (`helping_services_partner`)**: Partner KYC verification records, active orders, virtual wallet escrow, support tickets, ratings, user feedback, and administrative killswitch states.
+- **2-Database Dedicated & Interconnected Topology**:
+  - The Admin Sub-Backend connects to **2 dedicated MongoDB databases** that are completely separate from the main backend's databases (`helping_services_core`, `helping_services_catalog`, `helping_services_analytics`):
+    1. **Database 1: Admin Governance & Catalog DB (`helping_sub4_admin_governance`)**: Master User profiles, campus IDs, product inventory, categories, admin credentials, OTPs, and immutable audit logs.
+    2. **Database 2: Admin Operations & Fleet DB (`helping_sub4_admin_operations`)**: Delivery partner KYC dossiers, live orders, fleet wallets, withdrawal requests, support tickets, ratings, feedbacks, and app killswitches.
+  - Interconnected via `CrossDatabaseBridgeService` with parallel non-blocking hydration and `/api/v1/admin/bridge/*` endpoints.
 - **Delivery Partner KYC & 6-Digit ID Engine**:
   - Administrative review interface for Aadhaar, PAN card, and live selfie photos.
   - **Approval Pipeline**: Generates official 6-digit Partner ID (`Pxxxxx`), creates temporary cryptographically hashed credentials, updates approval states, and dispatches a welcome email with credentials.
@@ -64,11 +65,15 @@ The **Admin Sub-Backend** (`backend4-helping-services`, running on port **8003**
                                                      |
                                                      v
                          +=======================================================+
-                         |           3 INTERCONNECTED MONGODB DATABASES          |
+                         |      SUB-BACKEND 4: 2 DEDICATED INTERCONNECTED DBS    |
                          +=======================================================+
-                         |  1. Core DB (helping_services_core)                   |
-                         |  2. Catalog DB (helping_services_catalog)             |
-                         |  3. Partner & Operations DB (helping_services_partner)|
+                         |  1. Admin Governance DB (helping_sub4_admin_governance)|
+                         |     • Users, Catalog, Admin OTPs, Admin Audit Logs    |
+                         |  2. Admin Operations DB (helping_sub4_admin_operations)|
+                         |     • Partners, Orders, Wallets, Tickets, App Control |
+                         |     (Interconnected via CrossDatabaseBridgeService)   |
+                         +=======================================================+
+                         |  Main Backend DBs: helping_services_{core,catalog,...}|
                          +=======================================================+
 ```
 

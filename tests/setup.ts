@@ -11,6 +11,8 @@ beforeAll(async () => {
   const uri = mongoServer.getUri();
 
   env.MONGODB_URL = uri;
+  env.MONGODB_ADMIN_GOVERNANCE_URL = uri;
+  env.MONGODB_ADMIN_OPERATIONS_URL = uri;
   env.MONGODB_CORE_URL = uri;
   env.MONGODB_CATALOG_URL = uri;
   env.MONGODB_PARTNER_URL = uri;

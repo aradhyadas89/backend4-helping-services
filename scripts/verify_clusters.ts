@@ -1,28 +1,29 @@
-import { connectDB, disconnectDB, getCoreDb, getCatalogDb, getPartnerDb } from '../src/config/database';
+import { connectDB, disconnectDB, getAdminGovernanceDb, getAdminOperationsDb } from '../src/config/database';
+import { crossDbBridgeService } from '../src/services/crossDbBridgeService';
 import { logger } from '../src/config/logger';
 
 async function verifyClusters(): Promise<void> {
-  console.log('--- Verifying 3-Database Clustered Topology for Admin Sub-Backend ---');
+  console.log('--- Verifying 2-Database Dedicated & Interconnected Topology for Admin Sub-Backend ---');
   await connectDB();
 
-  const core = getCoreDb();
-  const catalog = getCatalogDb();
-  const partner = getPartnerDb();
+  const gov = getAdminGovernanceDb();
+  const ops = getAdminOperationsDb();
 
-  console.log('1. Core DB Host:', core.host || 'Atlas', '| Name:', core.name, '| ReadyState:', core.readyState);
-  console.log('2. Catalog DB Host:', catalog.host || 'Atlas', '| Name:', catalog.name, '| ReadyState:', catalog.readyState);
-  console.log('3. Partner DB Host:', partner.host || 'Atlas', '| Name:', partner.name, '| ReadyState:', partner.readyState);
+  console.log('1. Database 1 [Admin Governance & Catalog DB] Host:', gov.host || 'Atlas', '| Name:', gov.name, '| ReadyState:', gov.readyState);
+  console.log('2. Database 2 [Admin Operations & Fleet DB] Host:', ops.host || 'Atlas', '| Name:', ops.name, '| ReadyState:', ops.readyState);
 
-  const coreCollections = await core.db?.listCollections().toArray();
-  const catalogCollections = await catalog.db?.listCollections().toArray();
-  const partnerCollections = await partner.db?.listCollections().toArray();
+  const govCollections = await gov.db?.listCollections().toArray();
+  const opsCollections = await ops.db?.listCollections().toArray();
 
-  console.log(`Core DB Collections (${coreCollections?.length || 0}):`, coreCollections?.map((c) => c.name).join(', '));
-  console.log(`Catalog DB Collections (${catalogCollections?.length || 0}):`, catalogCollections?.map((c) => c.name).join(', '));
-  console.log(`Partner DB Collections (${partnerCollections?.length || 0}):`, partnerCollections?.map((c) => c.name).join(', '));
+  console.log(`Database 1 Collections (${govCollections?.length || 0}):`, govCollections?.map((c) => c.name).join(', '));
+  console.log(`Database 2 Collections (${opsCollections?.length || 0}):`, opsCollections?.map((c) => c.name).join(', '));
+
+  console.log('--- Verifying CrossDatabaseBridgeService Interconnection ---');
+  const stats = await crossDbBridgeService.getInterconnectedStats();
+  console.log('Bridge Status:', stats.interconnection);
 
   await disconnectDB();
-  console.log('--- Cluster Connectivity Verification Completed Successfully ---');
+  console.log('--- Cluster Connectivity & Interconnection Verification Completed Successfully ---');
 }
 
 verifyClusters()

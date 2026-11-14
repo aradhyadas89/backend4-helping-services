@@ -64,17 +64,25 @@ const envSchema = z.object({
   TELEMETRY_SUB_BACKEND_URL: z.string().default('http://localhost:8001'),
   PARTNER_SUB_BACKEND_URL: z.string().default('http://localhost:8002'),
 
-  // Databases
-  MONGODB_URL: z.string().default('mongodb://127.0.0.1:27017/helping_services_admin'),
-  MONGODB_DB_NAME: z.string().default('helping_services_admin'),
+  // 2 Interconnected Databases for Sub-Backend 4
+  MONGODB_URL: z.string().default('mongodb://127.0.0.1:27017/helping_sub4_admin_governance'),
+  MONGODB_DB_NAME: z.string().default('helping_sub4_admin_governance'),
+
+  // Database 1: Admin Governance & Catalog DB (Users, Products, Categories, AdminOtp, Audit Logs)
+  MONGODB_ADMIN_GOVERNANCE_URL: z.string().optional(),
+  MONGODB_ADMIN_GOVERNANCE_DB_NAME: z.string().default('helping_sub4_admin_governance'),
   MONGODB_CORE_URL: z.string().optional(),
-  MONGODB_CORE_DB_NAME: z.string().default('helping_services_core'),
+  MONGODB_CORE_DB_NAME: z.string().default('helping_sub4_admin_governance'),
   MONGODB_CATALOG_URL: z.string().optional(),
-  MONGODB_CATALOG_DB_NAME: z.string().default('helping_services_catalog'),
+  MONGODB_CATALOG_DB_NAME: z.string().default('helping_sub4_admin_governance'),
+
+  // Database 2: Admin Operations & Fleet DB (Partners, Orders, Wallets, Withdrawals, Tickets, Ratings, Feedback, AppControl)
+  MONGODB_ADMIN_OPERATIONS_URL: z.string().optional(),
+  MONGODB_ADMIN_OPERATIONS_DB_NAME: z.string().default('helping_sub4_admin_operations'),
   MONGODB_PARTNER_URL: z.string().optional(),
-  MONGODB_PARTNER_DB_NAME: z.string().default('helping_services_partner'),
+  MONGODB_PARTNER_DB_NAME: z.string().default('helping_sub4_admin_operations'),
   MONGODB_ANALYTICS_URL: z.string().optional(),
-  MONGODB_ANALYTICS_DB_NAME: z.string().default('helping_services_analytics'),
+  MONGODB_ANALYTICS_DB_NAME: z.string().default('helping_sub4_admin_operations'),
 
   MONGODB_MAX_POOL_SIZE: z
     .string()

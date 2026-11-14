@@ -2,6 +2,8 @@ import { Document, Schema, Model } from 'mongoose';
 import { getPartnerDb } from '../config/database';
 import { IOrder, IOrderItem } from '../types';
 
+export { IOrder, IOrderItem };
+
 export interface IOrderDocument extends Document, Omit<IOrder, 'id' | '_id'> {
   createdAt: Date;
   updatedAt: Date;
@@ -11,9 +13,9 @@ const OrderItemSchema = new Schema<IOrderItem>(
   {
     product_id: { type: String },
     name: { type: String, required: true },
-    quantity: { type: Number, required: true, min: 1 },
-    unit_price: { type: Number, required: true, min: 0 },
-    total_price: { type: Number, required: true, min: 0 },
+    quantity: { type: Number, required: true, min: 1, default: 1 },
+    unit_price: { type: Number, default: 0 },
+    total_price: { type: Number, default: 0 },
     image_url: { type: String, default: '' },
   },
   { _id: false }
