@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { env } from './env';
 import { logger } from './logger';
@@ -41,7 +42,12 @@ export const storageService = {
     fileName: string,
     mimeType: string
   ): Promise<{ fileUrl: string; key: string }> {
-    const key = `products/${Date.now()}-${fileName.replace(/\s+/g, '_')}`;
+    // Defense against Directory Traversal & Malicious Filenames (CWE-22 / CWE-434)
+    const sanitizedBase = path.basename(fileName).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const ext = path.extname(sanitizedBase).toLowerCase();
+    const safeRandomHex = crypto.randomBytes(8).toString('hex');
+    const safeFileName = `${Date.now()}-${safeRandomHex}${ext || '.bin'}`;
+    const key = `products/${safeFileName}`;
 
     if (s3Client && env.CLOUDFLARE_R2_BUCKET_NAME) {
       try {
@@ -64,14 +70,19 @@ export const storageService = {
       }
     }
 
-    // Local Disk Fallback
+    // Local Disk Fallback with Canonical Directory Traversal Guard
     const uploadDir = path.resolve(process.cwd(), env.LOCAL_UPLOADS_DIR);
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
 
-    const localFileName = `${Date.now()}-${fileName.replace(/\s+/g, '_')}`;
-    const localFilePath = path.join(uploadDir, localFileName);
+    const localFileName = safeFileName;
+    const localFilePath = path.resolve(uploadDir, localFileName);
+
+    if (!localFilePath.startsWith(uploadDir + path.sep)) {
+      throw new Error('Security Error: Illegal path traversal detected during file storage');
+    }
+
     fs.writeFileSync(localFilePath, fileBuffer);
 
     const fileUrl = `/uploads/${localFileName}`;
@@ -93,7 +104,14 @@ export const storageService = {
       }
     }
 
-    const localFilePath = path.resolve(process.cwd(), env.LOCAL_UPLOADS_DIR, key.replace('products/', ''));
+    const uploadRoot = path.resolve(process.cwd(), env.LOCAL_UPLOADS_DIR);
+    const sanitizedKey = path.basename(key);
+    const localFilePath = path.resolve(uploadRoot, sanitizedKey);
+
+    if (!localFilePath.startsWith(uploadRoot + path.sep) && localFilePath !== uploadRoot) {
+      return null;
+    }
+
     if (fs.existsSync(localFilePath)) {
       return fs.createReadStream(localFilePath);
     }

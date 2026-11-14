@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { AuthenticatedRequest, AdminJwtPayload } from '../types';
 import { UnauthorizedException, ForbiddenException } from './errorHandler';
+import { timingSafeEqualString } from '../utils/idGenerator';
 
 export function authenticateAdmin(
   req: AuthenticatedRequest,
@@ -41,7 +42,7 @@ export function validateAdminSecret(
 ): void {
   const secretHeader = req.headers['x-admin-sub-backend-secret'];
 
-  if (!secretHeader || secretHeader !== env.ADMIN_SUB_BACKEND_SECRET) {
+  if (!secretHeader || !timingSafeEqualString(String(secretHeader), env.ADMIN_SUB_BACKEND_SECRET)) {
     throw new ForbiddenException('Invalid or missing internal administrative secret key');
   }
 
@@ -58,13 +59,16 @@ export function authenticateAdminOrSecret(
   next: NextFunction
 ): void {
   const secretHeader = req.headers['x-admin-sub-backend-secret'];
-  if (secretHeader && secretHeader === env.ADMIN_SUB_BACKEND_SECRET) {
-    req.admin = {
-      userId: 'internal-service',
-      email: env.ADMIN_DEFAULT_EMAIL,
-      role: 'admin',
-    };
-    return next();
+  if (secretHeader) {
+    if (timingSafeEqualString(String(secretHeader), env.ADMIN_SUB_BACKEND_SECRET)) {
+      req.admin = {
+        userId: 'internal-service',
+        email: env.ADMIN_DEFAULT_EMAIL,
+        role: 'admin',
+      };
+      return next();
+    }
+    throw new ForbiddenException('Invalid or unauthorized internal administrative secret key');
   }
 
   return authenticateAdmin(req, res, next);

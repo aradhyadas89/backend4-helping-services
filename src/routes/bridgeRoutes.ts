@@ -1,11 +1,11 @@
 import { Router, Response, NextFunction } from 'express';
 import { crossDbBridgeService } from '../services/crossDbBridgeService';
-import { authenticateAdmin } from '../middlewares/auth';
+import { authenticateAdminOrSecret } from '../middlewares/auth';
 import { AuthenticatedRequest } from '../types';
 
 const router = Router();
 
-router.use(authenticateAdmin);
+router.use(authenticateAdminOrSecret);
 
 // GET /api/v1/admin/bridge/orders (Batched enriched orders)
 router.get(

@@ -8,26 +8,33 @@ import rateLimit from 'express-rate-limit';
 import { env } from './config/env';
 import apiRouter from './routes';
 import { correlationMiddleware } from './middlewares/correlation';
+import { securitySanitizer } from './middlewares/sanitizer';
 import { errorHandler, NotFoundException } from './middlewares/errorHandler';
 
 export function createApp(): Application {
   const app: Application = express();
 
-  // 1. Security Headers with Cross-Origin Resource Sharing for static assets
+  // 1. Hardened Security Headers
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      frameguard: { action: 'sameorigin' },
+      dnsPrefetchControl: { allow: false },
+      hidePoweredBy: true,
     })
   );
 
-  // 2. CORS configuration
+  // 2. CORS configuration with Production Origin Enforcement
   app.use(
     cors({
       origin: (origin, callback) => {
         if (!origin || env.CORS_ORIGINS.includes(origin) || env.CORS_ORIGINS.includes('*')) {
           callback(null, true);
+        } else if (env.NODE_ENV === 'production') {
+          callback(new Error('CORS Policy: Origin unauthorized'));
         } else {
-          callback(null, true); // Dev & intranet sub-backends are permissive
+          callback(null, true);
         }
       },
       credentials: true,
@@ -45,6 +52,9 @@ export function createApp(): Application {
   app.use(compression());
   app.use(express.json({ limit: '15mb' }));
   app.use(express.urlencoded({ extended: true, limit: '15mb' }));
+
+  // 4. Input Sanitization Guard (Neutralizes NoSQL Injection & Prototype Pollution)
+  app.use(securitySanitizer);
 
   // 4. Static Uploads Folder Serving
   app.use('/uploads', express.static(path.resolve(process.cwd(), env.LOCAL_UPLOADS_DIR)));

@@ -3,6 +3,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
+import { timingSafeEqualString } from '../utils/idGenerator';
 
 interface AdminWsClient extends WebSocket {
   isAlive: boolean;
@@ -13,17 +14,26 @@ interface AdminWsClient extends WebSocket {
 class AdminWebSocketGateway {
   private wss: WebSocketServer | null = null;
   private heartbeatInterval: NodeJS.Timeout | null = null;
+  private readonly MAX_CLIENTS = 150;
 
   init(server: HttpServer): void {
     this.wss = new WebSocketServer({ server, path: '/ws/admin' });
 
     this.wss.on('connection', (ws: AdminWsClient, req) => {
-      ws.isAlive = true;
-      ws.subscriptions = new Set(['all']); // Default subscribes to all events
+      // 1. Connection DoS Defense
+      if (this.wss && this.wss.clients.size > this.MAX_CLIENTS) {
+        logger.warn(`Admin WebSocket connection limit reached (${this.MAX_CLIENTS}). Rejecting.`);
+        ws.close(1013, 'Try again later: Maximum admin WebSocket connections reached');
+        return;
+      }
 
-      // Extract auth token from query params or header
+      ws.isAlive = true;
+      ws.subscriptions = new Set(['all']);
+
+      // 2. Extract auth token or internal secret
       const url = new URL(req.url || '', `http://${req.headers.host || 'localhost'}`);
       const token = url.searchParams.get('token') || req.headers['sec-websocket-protocol'];
+      const secretHeader = req.headers['x-admin-sub-backend-secret'] || url.searchParams.get('secret');
 
       if (token) {
         try {
@@ -32,11 +42,21 @@ class AdminWebSocketGateway {
             ws.adminEmail = decoded.email;
           }
         } catch {
-          // Allow connection in dev/intranet
+          // invalid token
         }
+      } else if (secretHeader && timingSafeEqualString(String(secretHeader), env.ADMIN_SUB_BACKEND_SECRET)) {
+        ws.adminEmail = env.ADMIN_DEFAULT_EMAIL;
       }
 
-      logger.info(`Admin WebSocket client connected: ${ws.adminEmail || 'anonymous'}`);
+      // 3. Mandatory Authentication Guard in Production
+      if (!ws.adminEmail && env.NODE_ENV === 'production') {
+        logger.warn('Unauthenticated WebSocket connection rejected in production environment');
+        ws.send(JSON.stringify({ type: 'error', message: 'Authentication required for administrative WebSocket stream' }));
+        ws.close(1008, 'Policy Violation: Administrative authentication required');
+        return;
+      }
+
+      logger.info(`Admin WebSocket client connected: ${ws.adminEmail || 'dev-anonymous'}`);
 
       ws.on('pong', () => {
         ws.isAlive = true;
