@@ -31,8 +31,9 @@ router.get('/ping/deep', async (_req, res) => {
 // Health Check
 router.use('/health', healthRoutes);
 
-// Admin Authentication
+// Admin Authentication & Aliases
 router.use('/auth/admin', adminAuthRoutes);
+router.use('/admin/auth', adminAuthRoutes);
 
 // Executive Dashboard & Real-Time Monitoring
 router.use('/admin/dashboard', dashboardRoutes);
@@ -42,6 +43,7 @@ router.use('/admin/users', userRoutes);
 
 // Partner KYC Verification & Fleet Approvals
 router.use('/admin/partners', partnerRoutes);
+router.use('/partners', partnerRoutes); // Direct mobile partner route alias
 
 // Order Monitoring & Reassignment
 router.use('/admin/orders', orderRoutes);
@@ -62,6 +64,7 @@ router.use('/admin/ratings', ratingRoutes);
 
 // Application Feedback & Bug Reports
 router.use('/feedback/admin', feedbackRoutes);
+router.use('/admin/feedback', feedbackRoutes); // Standard admin path alias
 
 // Administrative Killswitch & Maintenance Controls
 router.use('/admin/app-control', adminAppControlRouter);
@@ -77,6 +80,7 @@ router.use('/admin/bridge', bridgeRoutes);
 
 // Mappls Real-Time Location & Geospatial Tracking (Users & Partners)
 router.use('/admin/locations', locationRoutes);
+router.use('/locations', locationRoutes); // Live telemetry alias
 
 // Immutable System Audit Logs & Administrator Trail
 router.use('/admin/audit-logs', auditLogRoutes);

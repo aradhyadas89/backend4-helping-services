@@ -2,12 +2,12 @@ import { Router, Response, NextFunction } from 'express';
 import { partnerVerificationService } from '../services/partnerVerificationService';
 import { pingService } from '../services/pingService';
 import { verifyPartnerSchema, togglePartnerBlockSchema, liveTelemetryPingSchema } from '../schemas';
-import { authenticateAdmin } from '../middlewares/auth';
+import { authenticateAdminOrSecret } from '../middlewares/auth';
 import { AuthenticatedRequest } from '../types';
 
 const router = Router();
 
-router.use(authenticateAdmin);
+router.use(authenticateAdminOrSecret);
 
 // GET /api/v1/admin/partners/stats (Fleet analytics and verification status distribution)
 router.get('/stats', async (_req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
@@ -98,7 +98,8 @@ const handlePartnerVerify = async (
     const partner = await partnerVerificationService.verifyPartner(
       req.params.user_id,
       validated.status,
-      validated.rejection_reason
+      validated.rejection_reason,
+      req.admin?.email
     );
     res.status(200).json({
       success: true,
@@ -113,47 +114,58 @@ const handlePartnerVerify = async (
 router.post('/:user_id/verify', handlePartnerVerify);
 router.patch('/:user_id/verify', handlePartnerVerify);
 
-// POST /api/v1/admin/partners/:partnerId/approve
-router.post(
-  '/:partnerId/approve',
-  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const partner = await partnerVerificationService.verifyPartner(
-        req.params.partnerId,
-        'approved'
-      );
-      res.status(200).json({
-        success: true,
-        message: 'Partner application approved successfully',
-        data: partner,
-      });
-    } catch (error) {
-      next(error);
-    }
+// POST & PATCH /api/v1/admin/partners/:partnerId/approve
+const handlePartnerApprove = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const partner = await partnerVerificationService.verifyPartner(
+      req.params.partnerId,
+      'approved',
+      undefined,
+      req.admin?.email
+    );
+    res.status(200).json({
+      success: true,
+      message: 'Partner application approved successfully',
+      data: partner,
+    });
+  } catch (error) {
+    next(error);
   }
-);
+};
 
-// POST /api/v1/admin/partners/:partnerId/reject
-router.post(
-  '/:partnerId/reject',
-  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const reason = req.body.rejection_reason || req.body.reason;
-      const partner = await partnerVerificationService.verifyPartner(
-        req.params.partnerId,
-        'rejected',
-        reason
-      );
-      res.status(200).json({
-        success: true,
-        message: 'Partner application rejected',
-        data: partner,
-      });
-    } catch (error) {
-      next(error);
-    }
+router.post('/:partnerId/approve', handlePartnerApprove);
+router.patch('/:partnerId/approve', handlePartnerApprove);
+
+// POST & PATCH /api/v1/admin/partners/:partnerId/reject
+const handlePartnerReject = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const reason = req.body.rejection_reason || req.body.reason;
+    const partner = await partnerVerificationService.verifyPartner(
+      req.params.partnerId,
+      'rejected',
+      reason,
+      req.admin?.email
+    );
+    res.status(200).json({
+      success: true,
+      message: 'Partner application rejected',
+      data: partner,
+    });
+  } catch (error) {
+    next(error);
   }
-);
+};
+
+router.post('/:partnerId/reject', handlePartnerReject);
+router.patch('/:partnerId/reject', handlePartnerReject);
 
 // PATCH /api/v1/admin/partners/:partnerId
 router.patch(
@@ -184,7 +196,8 @@ router.patch(
       const partner = await partnerVerificationService.togglePartnerBlock(
         req.params.partnerId,
         validated.is_blocked,
-        validated.reason
+        validated.reason,
+        req.admin?.email
       );
       res.status(200).json({
         success: true,

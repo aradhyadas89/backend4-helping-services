@@ -151,6 +151,42 @@ router.get(
   }
 );
 
+// GET /api/v1/products/categories (Product Categories List)
+router.get('/categories', async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const categories = await catalogService.getCategories();
+    res.status(200).json({
+      success: true,
+      message: 'Product categories retrieved successfully',
+      total: categories.length,
+      data: categories,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/v1/products/categories (Admin Only - Create Category)
+router.post(
+  '/categories',
+  authenticateAdmin,
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.body.name) {
+        throw new BadRequestException('Category name is required');
+      }
+      const category = await catalogService.createCategory(req.body);
+      res.status(201).json({
+        success: true,
+        message: 'Product category created successfully',
+        data: category,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 // GET /api/v1/products/:id/image (Direct Public Image Stream)
 router.get('/:id/image', async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {

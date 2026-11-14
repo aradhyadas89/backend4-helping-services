@@ -55,7 +55,11 @@ export const orderManagementService = {
    * Forces order assignment to a designated delivery partner with strict validation.
    * Prevents assigning unapproved/blocked partners or modifying completed/cancelled orders.
    */
-  async assignPartner(orderId: string, partnerId: string): Promise<any> {
+  async assignPartner(
+    orderId: string,
+    partnerId: string,
+    adminEmail = 'helpingservicesteam@gmail.com'
+  ): Promise<any> {
     const OrderModel = getOrderModel();
     const PartnerModel = getPartnerModel();
 
@@ -118,7 +122,7 @@ export const orderManagementService = {
 
     // Record Immutable Audit Log
     await auditLogService.recordAction({
-      adminEmail: 'helpingservicesteam@gmail.com',
+      adminEmail,
       action: 'REASSIGN_ORDER',
       resourceType: 'order',
       resourceId: order.order_id,
@@ -135,7 +139,11 @@ export const orderManagementService = {
   /**
    * Unilateral administrative order cancellation with terminal validation and audit trail.
    */
-  async cancelOrder(orderId: string, reason?: string): Promise<any> {
+  async cancelOrder(
+    orderId: string,
+    reason?: string,
+    adminEmail = 'helpingservicesteam@gmail.com'
+  ): Promise<any> {
     const OrderModel = getOrderModel();
 
     let order = null;
@@ -174,7 +182,7 @@ export const orderManagementService = {
 
     // Record Immutable Audit Log
     await auditLogService.recordAction({
-      adminEmail: 'helpingservicesteam@gmail.com',
+      adminEmail,
       action: 'CANCEL_ORDER',
       resourceType: 'order',
       resourceId: order.order_id,
@@ -187,7 +195,12 @@ export const orderManagementService = {
   /**
    * Administrative status transition override with validation and real-time broadcast.
    */
-  async updateOrderStatus(orderId: string, status: string, notes?: string): Promise<any> {
+  async updateOrderStatus(
+    orderId: string,
+    status: string,
+    notes?: string,
+    adminEmail = 'helpingservicesteam@gmail.com'
+  ): Promise<any> {
     const OrderModel = getOrderModel();
 
     let order = null;
@@ -229,7 +242,7 @@ export const orderManagementService = {
 
     // Record Immutable Audit Log
     await auditLogService.recordAction({
-      adminEmail: 'helpingservicesteam@gmail.com',
+      adminEmail,
       action: 'UPDATE_ORDER_STATUS',
       resourceType: 'order',
       resourceId: order.order_id,

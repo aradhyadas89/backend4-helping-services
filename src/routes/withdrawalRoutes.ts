@@ -64,7 +64,8 @@ router.post(
         req.params.request_id,
         validated.status,
         validated.transaction_reference,
-        validated.admin_notes
+        validated.admin_notes,
+        req.admin?.email
       );
       res.status(200).json({
         success: true,
@@ -86,7 +87,8 @@ router.patch(
         req.params.request_id,
         'approved',
         req.body.transaction_reference || req.body.admin_reference || 'MANUAL_UPI_TRANSFER',
-        req.body.admin_notes || 'Approved by Operations Admin'
+        req.body.admin_notes || 'Approved by Operations Admin',
+        req.admin?.email
       );
       res.status(200).json({
         success: true,
@@ -108,7 +110,8 @@ router.patch(
         req.params.request_id,
         'rejected',
         undefined,
-        req.body.admin_notes || req.body.reason || 'Rejected by Admin'
+        req.body.admin_notes || req.body.reason || 'Rejected by Admin',
+        req.admin?.email
       );
       res.status(200).json({
         success: true,

@@ -37,7 +37,8 @@ export const payoutService = {
     requestId: string,
     status: PayoutStatus,
     transactionReference?: string,
-    adminNotes?: string
+    adminNotes?: string,
+    adminEmail = 'helpingservicesteam@gmail.com'
   ): Promise<any> {
     const WithdrawalModel = getWithdrawalRequestModel();
 
@@ -119,7 +120,7 @@ export const payoutService = {
 
     // Record Immutable Audit Log
     await auditLogService.recordAction({
-      adminEmail: 'helpingservicesteam@gmail.com',
+      adminEmail,
       action: status === 'rejected' ? 'REJECT_PAYOUT' : 'APPROVE_PAYOUT',
       resourceType: 'withdrawal',
       resourceId: updatedWithdrawal.request_id || requestId,

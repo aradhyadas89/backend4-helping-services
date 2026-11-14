@@ -59,10 +59,28 @@ export const supportService = {
     };
   },
 
+  async getTicketById(ticketId: string): Promise<any> {
+    const SupportTicketModel = getSupportTicketModel();
+    let ticket = null;
+    if (ticketId.match(/^[0-9a-fA-F]{24}$/)) {
+      ticket = await SupportTicketModel.findById(ticketId);
+    }
+    if (!ticket) {
+      ticket = await SupportTicketModel.findOne({ ticket_id: ticketId });
+    }
+
+    if (!ticket) {
+      throw new NotFoundException(`Support ticket not found: ${ticketId}`);
+    }
+
+    return ticket.toJSON();
+  },
+
   async updateTicketStatus(
     ticketId: string,
     status: TicketStatus,
-    adminNotes?: string
+    adminNotes?: string,
+    adminEmail = 'helpingservicesteam@gmail.com'
   ): Promise<any> {
     const SupportTicketModel = getSupportTicketModel();
 
@@ -96,7 +114,7 @@ export const supportService = {
 
     // Record Immutable Audit Log
     await auditLogService.recordAction({
-      adminEmail: 'helpingservicesteam@gmail.com',
+      adminEmail,
       action: 'UPDATE_TICKET_STATUS',
       resourceType: 'support',
       resourceId: ticket.ticket_id,

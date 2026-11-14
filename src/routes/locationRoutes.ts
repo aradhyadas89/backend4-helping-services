@@ -3,14 +3,14 @@ import { mapplsService } from '../services/mapplsService';
 import { pingService } from '../services/pingService';
 import { liveTelemetryPingSchema } from '../schemas';
 import { adminWsGateway } from '../websocket/adminWebSocket';
-import { authenticateAdmin } from '../middlewares/auth';
+import { authenticateAdminOrSecret } from '../middlewares/auth';
 import { AuthenticatedRequest } from '../types';
 import { BadRequestException } from '../middlewares/errorHandler';
 
 const router = Router();
 
-// Administrative authentication required
-router.use(authenticateAdmin);
+// Administrative or internal secret authentication
+router.use(authenticateAdminOrSecret);
 
 /**
  * GET /api/v1/admin/locations/live
@@ -63,8 +63,8 @@ router.get(
       const lat = parseFloat(req.query.lat as string);
       const lng = parseFloat(req.query.lng as string);
 
-      if (isNaN(lat) || isNaN(lng)) {
-        throw new BadRequestException('Query parameters "lat" and "lng" must be valid numeric coordinates');
+      if (isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        throw new BadRequestException('Query parameters "lat" (-90 to 90) and "lng" (-180 to 180) must be valid numeric coordinates');
       }
 
       const result = await mapplsService.reverseGeocode(lat, lng);
@@ -92,9 +92,13 @@ router.get(
       const destLat = parseFloat(req.query.destLat as string);
       const destLng = parseFloat(req.query.destLng as string);
 
-      if (isNaN(originLat) || isNaN(originLng) || isNaN(destLat) || isNaN(destLng)) {
+      if (
+        isNaN(originLat) || isNaN(originLng) || isNaN(destLat) || isNaN(destLng) ||
+        originLat < -90 || originLat > 90 || destLat < -90 || destLat > 90 ||
+        originLng < -180 || originLng > 180 || destLng < -180 || destLng > 180
+      ) {
         throw new BadRequestException(
-          'Origin and Destination coordinates (originLat, originLng, destLat, destLng) are required'
+          'Origin and Destination coordinates (originLat, originLng, destLat, destLng) must be valid coordinates'
         );
       }
 

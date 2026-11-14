@@ -8,8 +8,8 @@ const router = Router();
 
 router.use(authenticateAdmin);
 
-// GET /api/v1/feedback/admin/all
-router.get('/all', async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+// Handler for listing all feedbacks
+const handleListFeedbacks = async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const category = req.query.category as string | undefined;
     const role = req.query.role as string | undefined;
@@ -38,7 +38,11 @@ router.get('/all', async (req: AuthenticatedRequest, res: Response, next: NextFu
   } catch (error) {
     next(error);
   }
-});
+};
+
+// GET /api/v1/feedback/admin & /api/v1/feedback/admin/all
+router.get('/', handleListFeedbacks);
+router.get('/all', handleListFeedbacks);
 
 // GET /api/v1/feedback/admin/summary
 router.get('/summary', async (_req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {

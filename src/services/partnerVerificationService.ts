@@ -51,7 +51,8 @@ export const partnerVerificationService = {
   async verifyPartner(
     identifier: string,
     action: 'approved' | 'rejected' | 'pending',
-    rejectionReason?: string
+    rejectionReason?: string,
+    adminEmail = 'helpingservicesteam@gmail.com'
   ): Promise<any> {
     const PartnerModel = getPartnerModel();
 
@@ -108,7 +109,7 @@ export const partnerVerificationService = {
 
       // Record Audit Log
       await auditLogService.recordAction({
-        adminEmail: 'helpingservicesteam@gmail.com',
+        adminEmail,
         action: 'APPROVE_PARTNER',
         resourceType: 'partner',
         resourceId: partnerId,
@@ -151,7 +152,7 @@ export const partnerVerificationService = {
 
       // Record Audit Log
       await auditLogService.recordAction({
-        adminEmail: 'helpingservicesteam@gmail.com',
+        adminEmail,
         action: 'REJECT_PARTNER',
         resourceType: 'partner',
         resourceId: partner._id.toString(),
@@ -204,7 +205,12 @@ export const partnerVerificationService = {
     return partner.toJSON();
   },
 
-  async togglePartnerBlock(identifier: string, isBlocked: boolean, reason?: string): Promise<any> {
+  async togglePartnerBlock(
+    identifier: string,
+    isBlocked: boolean,
+    reason?: string,
+    adminEmail = 'helpingservicesteam@gmail.com'
+  ): Promise<any> {
     const PartnerModel = getPartnerModel();
 
     let partner = null;
@@ -242,7 +248,7 @@ export const partnerVerificationService = {
 
     // Record Immutable Audit Log
     await auditLogService.recordAction({
-      adminEmail: 'helpingservicesteam@gmail.com',
+      adminEmail,
       action: isBlocked ? 'BLOCK_PARTNER' : 'UNBLOCK_PARTNER',
       resourceType: 'partner',
       resourceId: partner.partnerId || partner._id.toString(),

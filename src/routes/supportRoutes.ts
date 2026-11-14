@@ -41,6 +41,20 @@ router.get('/', async (req: AuthenticatedRequest, res: Response, next: NextFunct
   }
 });
 
+// GET /api/v1/admin/support-tickets/:ticket_id (Retrieve specific ticket details)
+router.get('/:ticket_id', async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const ticket = await supportService.getTicketById(req.params.ticket_id);
+    res.status(200).json({
+      success: true,
+      message: 'Support ticket details retrieved',
+      data: ticket,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // PATCH /api/v1/admin/support-tickets/:ticket_id/status
 router.patch(
   '/:ticket_id/status',
@@ -50,7 +64,8 @@ router.patch(
       const ticket = await supportService.updateTicketStatus(
         req.params.ticket_id,
         validated.status,
-        validated.admin_notes
+        validated.admin_notes,
+        req.admin?.email
       );
       res.status(200).json({
         success: true,
@@ -72,7 +87,8 @@ router.patch(
       const ticket = await supportService.updateTicketStatus(
         req.params.ticket_id,
         'solved',
-        adminNotes
+        adminNotes,
+        req.admin?.email
       );
       res.status(200).json({
         success: true,

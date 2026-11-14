@@ -23,19 +23,41 @@ export const userManagementService = {
     return users.map((u) => u.toJSON());
   },
 
-  async createUser(payload: {
-    name: string;
-    email: string;
-    mobile?: string;
-    phone?: string;
-    college?: string;
-    collegeName?: string;
-    address?: string;
-    currentAddress?: string;
-    role?: UserRole;
-    is_active?: boolean;
-    password?: string;
-  }): Promise<any> {
+  async getUserById(userId: string): Promise<any> {
+    const UserModel = getUserModel();
+    let user = null;
+    if (userId.match(/^[0-9a-fA-F]{24}$/)) {
+      user = await UserModel.findById(userId);
+    }
+    if (!user) {
+      user = await UserModel.findOne({
+        $or: [{ email: userId.toLowerCase().trim() }, { mobile: userId }, { phone: userId }],
+      });
+    }
+
+    if (!user) {
+      throw new NotFoundException(`User not found with identifier: ${userId}`);
+    }
+
+    return user.toJSON();
+  },
+
+  async createUser(
+    payload: {
+      name: string;
+      email: string;
+      mobile?: string;
+      phone?: string;
+      college?: string;
+      collegeName?: string;
+      address?: string;
+      currentAddress?: string;
+      role?: UserRole;
+      is_active?: boolean;
+      password?: string;
+    },
+    adminEmail = 'helpingservicesteam@gmail.com'
+  ): Promise<any> {
     const UserModel = getUserModel();
 
     const existingUser = await UserModel.findOne({ email: payload.email.toLowerCase().trim() });
@@ -58,7 +80,7 @@ export const userManagementService = {
     });
 
     await auditLogService.recordAction({
-      adminEmail: 'helpingservicesteam@gmail.com',
+      adminEmail,
       action: 'CREATE_USER',
       resourceType: 'user',
       resourceId: user._id.toString(),
@@ -124,7 +146,7 @@ export const userManagementService = {
     };
   },
 
-  async updateUserStatus(userId: string, isActive: boolean): Promise<any> {
+  async updateUserStatus(userId: string, isActive: boolean, adminEmail = 'helpingservicesteam@gmail.com'): Promise<any> {
     const UserModel = getUserModel();
     const user = await UserModel.findById(userId);
 
@@ -136,7 +158,7 @@ export const userManagementService = {
     await user.save();
 
     await auditLogService.recordAction({
-      adminEmail: 'helpingservicesteam@gmail.com',
+      adminEmail,
       action: isActive ? 'ACTIVATE_USER' : 'DEACTIVATE_USER',
       resourceType: 'user',
       resourceId: user._id.toString(),
@@ -146,7 +168,7 @@ export const userManagementService = {
     return user.toJSON();
   },
 
-  async updateUserRole(userId: string, role: UserRole): Promise<any> {
+  async updateUserRole(userId: string, role: UserRole, adminEmail = 'helpingservicesteam@gmail.com'): Promise<any> {
     const UserModel = getUserModel();
     const user = await UserModel.findById(userId);
 
@@ -159,7 +181,7 @@ export const userManagementService = {
     await user.save();
 
     await auditLogService.recordAction({
-      adminEmail: 'helpingservicesteam@gmail.com',
+      adminEmail,
       action: 'UPDATE_USER_ROLE',
       resourceType: 'user',
       resourceId: user._id.toString(),
@@ -169,7 +191,7 @@ export const userManagementService = {
     return user.toJSON();
   },
 
-  async deleteUser(userId: string): Promise<void> {
+  async deleteUser(userId: string, adminEmail = 'helpingservicesteam@gmail.com'): Promise<void> {
     const UserModel = getUserModel();
     const user = await UserModel.findById(userId);
 
@@ -180,7 +202,7 @@ export const userManagementService = {
     await UserModel.findByIdAndDelete(userId);
 
     await auditLogService.recordAction({
-      adminEmail: 'helpingservicesteam@gmail.com',
+      adminEmail,
       action: 'DELETE_USER',
       resourceType: 'user',
       resourceId: userId,

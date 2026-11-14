@@ -1,5 +1,6 @@
 import { getProductModel } from '../models/Product';
-import { NotFoundException } from '../middlewares/errorHandler';
+import { getCategoryModel } from '../models/Category';
+import { NotFoundException, BadRequestException } from '../middlewares/errorHandler';
 import { storageService } from '../config/s3Storage';
 
 export const catalogService = {
@@ -158,7 +159,7 @@ export const catalogService = {
       );
 
       if (!updated) {
-        throw new Error('Insufficient inventory stock to complete deduction');
+        throw new BadRequestException('Insufficient inventory stock to complete deduction');
       }
       return updated.toJSON();
     }
@@ -179,6 +180,31 @@ export const catalogService = {
     }
 
     return updated.toJSON();
+  },
+
+  async getCategories(): Promise<any[]> {
+    const CategoryModel = getCategoryModel();
+    const categories = await CategoryModel.find({ isActive: true }).sort({ displayOrder: 1, name: 1 });
+    return categories.map((c) => c.toJSON());
+  },
+
+  async createCategory(payload: { name: string; slug?: string; description?: string; icon?: string }): Promise<any> {
+    const CategoryModel = getCategoryModel();
+    const slug = (payload.slug || payload.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const existing = await CategoryModel.findOne({ $or: [{ name: payload.name }, { slug }] });
+    if (existing) {
+      throw new BadRequestException(`Category with name "${payload.name}" or slug "${slug}" already exists`);
+    }
+
+    const category = await CategoryModel.create({
+      name: payload.name,
+      slug,
+      description: payload.description || '',
+      icon: payload.icon || '',
+      isActive: true,
+    });
+
+    return category.toJSON();
   },
 
   async deleteProduct(productId: string): Promise<void> {

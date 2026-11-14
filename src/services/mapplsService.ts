@@ -274,7 +274,9 @@ class MapplsService {
       const lng = telemetry?.longitude ?? p.currentLocation?.coordinates?.[0] ?? 87.3105;
       const lat = telemetry?.latitude ?? p.currentLocation?.coordinates?.[1] ?? 22.3149;
 
-      const activeOrder = activeOrders.find((o) => o.partner_id === p.partnerId);
+      const activeOrder = activeOrders.find(
+        (o) => o.partner_id === p.partnerId || o.partner_id === p._id?.toString()
+      );
 
       return {
         id: p._id?.toString() || p.partnerId,

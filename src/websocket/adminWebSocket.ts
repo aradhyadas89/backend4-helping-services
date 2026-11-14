@@ -68,6 +68,10 @@ class AdminWebSocketGateway {
         }
       });
 
+      ws.on('error', (err) => {
+        logger.warn(`Admin WebSocket client error (${ws.adminEmail || 'anonymous'}): ${err.message}`);
+      });
+
       ws.on('close', () => {
         logger.info('Admin WebSocket client disconnected');
       });
@@ -113,7 +117,11 @@ class AdminWebSocketGateway {
       const ws = client as AdminWsClient;
       if (ws.readyState === WebSocket.OPEN) {
         if (ws.subscriptions?.has('all') || ws.subscriptions?.has(channel) || ws.subscriptions?.has(eventType)) {
-          ws.send(message);
+          try {
+            ws.send(message);
+          } catch (err: any) {
+            logger.warn(`Failed to send WebSocket broadcast to client: ${err.message}`);
+          }
         }
       }
     });

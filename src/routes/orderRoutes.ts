@@ -65,7 +65,8 @@ router.patch(
       const order = await orderManagementService.updateOrderStatus(
         req.params.order_id,
         validated.status,
-        validated.notes
+        validated.notes,
+        req.admin?.email
       );
       res.status(200).json({
         success: true,
@@ -86,7 +87,8 @@ router.post(
       const validated = assignPartnerSchema.parse(req.body);
       const order = await orderManagementService.assignPartner(
         req.params.order_id,
-        validated.partner_id
+        validated.partner_id,
+        req.admin?.email
       );
       res.status(200).json({
         success: true,
@@ -105,7 +107,7 @@ router.post(
   async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
     try {
       const reason = req.body.reason || 'Cancelled by Administrator';
-      const order = await orderManagementService.cancelOrder(req.params.order_id, reason);
+      const order = await orderManagementService.cancelOrder(req.params.order_id, reason, req.admin?.email);
       res.status(200).json({
         success: true,
         message: 'Order cancelled successfully',

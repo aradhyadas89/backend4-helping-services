@@ -47,3 +47,25 @@ export function validateAdminSecret(
 
   next();
 }
+
+/**
+ * Allows requests authenticated either via Admin JWT Bearer token
+ * or via internal microservice shared secret header (x-admin-sub-backend-secret).
+ */
+export function authenticateAdminOrSecret(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): void {
+  const secretHeader = req.headers['x-admin-sub-backend-secret'];
+  if (secretHeader && secretHeader === env.ADMIN_SUB_BACKEND_SECRET) {
+    req.admin = {
+      userId: 'internal-service',
+      email: env.ADMIN_DEFAULT_EMAIL,
+      role: 'admin',
+    };
+    return next();
+  }
+
+  return authenticateAdmin(req, res, next);
+}

@@ -31,7 +31,7 @@ router.get('/', async (req: AuthenticatedRequest, res: Response, next: NextFunct
 router.post('/', async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const validated = createUserAdminSchema.parse(req.body);
-    const user = await userManagementService.createUser(validated);
+    const user = await userManagementService.createUser(validated, req.admin?.email);
     res.status(201).json({
       success: true,
       message: 'User provisioned successfully',
@@ -56,6 +56,20 @@ router.get('/stats', async (_req: AuthenticatedRequest, res: Response, next: Nex
   }
 });
 
+// GET /api/v1/admin/users/:user_id (Retrieve specific user details)
+router.get('/:user_id', async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const user = await userManagementService.getUserById(req.params.user_id);
+    res.status(200).json({
+      success: true,
+      message: 'User details retrieved successfully',
+      data: user,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // PATCH /api/v1/admin/users/:user_id/status
 router.patch(
   '/:user_id/status',
@@ -64,7 +78,8 @@ router.patch(
       const validated = updateUserStatusSchema.parse(req.body);
       const user = await userManagementService.updateUserStatus(
         req.params.user_id,
-        validated.is_active
+        validated.is_active,
+        req.admin?.email
       );
       res.status(200).json({
         success: true,
@@ -83,7 +98,11 @@ router.patch(
   async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
     try {
       const validated = updateUserRoleSchema.parse(req.body);
-      const user = await userManagementService.updateUserRole(req.params.user_id, validated.role);
+      const user = await userManagementService.updateUserRole(
+        req.params.user_id,
+        validated.role,
+        req.admin?.email
+      );
       res.status(200).json({
         success: true,
         message: `User role successfully updated to ${validated.role}`,
@@ -100,7 +119,7 @@ router.delete(
   '/:user_id',
   async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
     try {
-      await userManagementService.deleteUser(req.params.user_id);
+      await userManagementService.deleteUser(req.params.user_id, req.admin?.email);
       res.status(200).json({
         success: true,
         message: 'User permanently deleted',
