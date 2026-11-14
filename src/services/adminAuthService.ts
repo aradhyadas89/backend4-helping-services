@@ -25,6 +25,12 @@ export const adminAuthService = {
 
     const AdminOtpModel = getAdminOtpModel();
 
+    // Clean up stale expired or consumed OTPs for this admin email
+    await AdminOtpModel.deleteMany({
+      email: normalizedEmail,
+      $or: [{ isUsed: true }, { expiresAt: { $lte: new Date() } }],
+    });
+
     // Rate-limit: Check existing recent unused OTP
     const recentOtp = await AdminOtpModel.findOne({
       email: normalizedEmail,
@@ -194,7 +200,10 @@ export const adminAuthService = {
         token_type: 'bearer',
         expires_in: 7 * 24 * 3600,
       };
-    } catch {
+    } catch (error: any) {
+      if (error instanceof ForbiddenException) {
+        throw error;
+      }
       throw new UnauthorizedException('Expired or invalid refresh token session');
     }
   },

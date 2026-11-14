@@ -1,5 +1,5 @@
 import { Document, Schema, Model } from 'mongoose';
-import { getPartnerDb } from '../config/database';
+import { getAdminGovernanceDb } from '../config/database';
 
 export interface IAdminAuditLogDocument extends Document {
   adminEmail: string;
@@ -64,7 +64,7 @@ export const AdminAuditLogSchema = new Schema<IAdminAuditLogDocument>(
 AdminAuditLogSchema.index({ createdAt: -1 });
 
 export const getAdminAuditLogModel = (): Model<IAdminAuditLogDocument> => {
-  const db = getPartnerDb();
+  const db = getAdminGovernanceDb();
   return (
     db.models.AdminAuditLog ||
     db.model<IAdminAuditLogDocument>('AdminAuditLog', AdminAuditLogSchema)

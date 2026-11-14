@@ -1,5 +1,5 @@
 import { Document, Schema, Model } from 'mongoose';
-import { getPartnerDb } from '../config/database';
+import { getAdminGovernanceDb } from '../config/database';
 
 export interface IAdminOtpDocument extends Document {
   email: string;
@@ -44,6 +44,6 @@ export const AdminOtpSchema = new Schema<IAdminOtpDocument>(
 );
 
 export const getAdminOtpModel = (): Model<IAdminOtpDocument> => {
-  const db = getPartnerDb();
+  const db = getAdminGovernanceDb();
   return db.models.AdminOtp || db.model<IAdminOtpDocument>('AdminOtp', AdminOtpSchema);
 };
