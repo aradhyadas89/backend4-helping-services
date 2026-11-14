@@ -260,6 +260,7 @@ export const PartnerSchema = new Schema<IPartnerDocument>(
           application_fee_paid: ret.applicationFeePaid ?? true,
           application_fee_amount: ret.applicationFeeAmount || 0,
           is_online: ret.isOnline,
+          is_blocked: ret.isBlocked ?? false,
           wallet_balance: ret.walletBalance || 0,
           total_deliveries: ret.totalDeliveries || 0,
           rating: ret.rating || 5.0,
@@ -270,6 +271,7 @@ export const PartnerSchema = new Schema<IPartnerDocument>(
         ret.full_name = ret.name;
         ret.role = 'partner';
         ret.is_online = ret.isOnline;
+        ret.is_blocked = ret.isBlocked ?? false;
         ret.verification_status = ret.approvalStatus;
         ret.rejection_reason = ret.rejectionReason;
         ret.partner_profile = partnerProfile;

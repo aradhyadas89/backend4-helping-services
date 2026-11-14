@@ -1,12 +1,26 @@
 import { Router, Response, NextFunction } from 'express';
 import { orderManagementService } from '../services/orderManagementService';
-import { assignPartnerSchema } from '../schemas';
+import { assignPartnerSchema, updateOrderStatusSchema } from '../schemas';
 import { authenticateAdmin } from '../middlewares/auth';
 import { AuthenticatedRequest } from '../types';
 
 const router = Router();
 
 router.use(authenticateAdmin);
+
+// GET /api/v1/admin/orders/stats (Volume, GMV, and status breakdown)
+router.get('/stats', async (_req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const stats = await orderManagementService.getOrderStats();
+    res.status(200).json({
+      success: true,
+      message: 'Order statistics retrieved successfully',
+      data: stats,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // GET /api/v1/admin/orders
 router.get('/', async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
@@ -41,6 +55,28 @@ router.get('/:order_id', async (req: AuthenticatedRequest, res: Response, next: 
     next(error);
   }
 });
+
+// PATCH /api/v1/admin/orders/:order_id/status (Administrative state transition override)
+router.patch(
+  '/:order_id/status',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const validated = updateOrderStatusSchema.parse(req.body);
+      const order = await orderManagementService.updateOrderStatus(
+        req.params.order_id,
+        validated.status,
+        validated.notes
+      );
+      res.status(200).json({
+        success: true,
+        message: `Order status updated to ${validated.status} successfully`,
+        data: order,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 // POST /api/v1/admin/orders/:order_id/assign-partner
 router.post(

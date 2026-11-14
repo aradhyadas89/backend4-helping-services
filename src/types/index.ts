@@ -68,6 +68,7 @@ export interface IPartnerProfile {
   application_fee_paid?: boolean;
   application_fee_amount?: number;
   is_online?: boolean;
+  is_blocked?: boolean;
   wallet_balance?: number;
   total_deliveries?: number;
   rating?: number;
@@ -88,6 +89,8 @@ export interface IPartner {
   kycStatus: string;
   isOnline: boolean;
   isBlocked: boolean;
+  is_online?: boolean;
+  is_blocked?: boolean;
   isDeleted: boolean;
   partner_profile?: IPartnerProfile;
   rejectionReason?: string | null;

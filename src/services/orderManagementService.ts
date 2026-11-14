@@ -183,4 +183,145 @@ export const orderManagementService = {
 
     return order.toJSON();
   },
+
+  /**
+   * Administrative status transition override with validation and real-time broadcast.
+   */
+  async updateOrderStatus(orderId: string, status: string, notes?: string): Promise<any> {
+    const OrderModel = getOrderModel();
+
+    let order = null;
+    if (orderId.match(/^[0-9a-fA-F]{24}$/)) {
+      order = await OrderModel.findById(orderId);
+    }
+    if (!order) {
+      order = await OrderModel.findOne({ order_id: orderId });
+    }
+
+    if (!order) {
+      throw new NotFoundException(`Order not found: ${orderId}`);
+    }
+
+    // Guard against reversing delivered orders
+    if (order.status === 'delivered' && status !== 'delivered') {
+      throw new BadRequestException('Cannot change status of an order that has already been delivered');
+    }
+
+    const previousStatus = order.status;
+    const finalStatus = status === 'dispatched' ? 'out_for_delivery' : status;
+    order.status = finalStatus as any;
+
+    if (notes) {
+      order.special_instructions = order.special_instructions
+        ? `${order.special_instructions} | Admin Note: ${notes}`
+        : `Admin Note: ${notes}`;
+    }
+
+    await order.save();
+
+    // Broadcast WebSocket event
+    adminWsGateway.broadcast('order_status_updated', {
+      order_id: order.order_id,
+      status: order.status,
+      previous_status: previousStatus,
+      notes,
+    });
+
+    // Record Immutable Audit Log
+    await auditLogService.recordAction({
+      adminEmail: 'helpingservicesteam@gmail.com',
+      action: 'UPDATE_ORDER_STATUS',
+      resourceType: 'order',
+      resourceId: order.order_id,
+      details: {
+        previousStatus,
+        newStatus: order.status,
+        notes: notes || 'Administrative override',
+      },
+    });
+
+    return order.toJSON();
+  },
+
+  /**
+   * Aggregated order metrics, revenue and volume analytics.
+   */
+  async getOrderStats(): Promise<any> {
+    const OrderModel = getOrderModel();
+
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    const [
+      totalOrders,
+      statusAggregation,
+      typeAggregation,
+      financialAggregation,
+      todayCount,
+    ] = await Promise.all([
+      OrderModel.countDocuments().catch(() => 0),
+      OrderModel.aggregate([
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 },
+          },
+        },
+      ]).catch(() => []),
+      OrderModel.aggregate([
+        {
+          $group: {
+            _id: '$order_type',
+            count: { $sum: 1 },
+          },
+        },
+      ]).catch(() => []),
+      OrderModel.aggregate([
+        {
+          $group: {
+            _id: null,
+            totalGmv: { $sum: '$total_amount' },
+            totalDeliveryFee: { $sum: '$delivery_fee' },
+          },
+        },
+      ]).catch(() => []),
+      OrderModel.countDocuments({ createdAt: { $gte: startOfToday } }).catch(() => 0),
+    ]);
+
+    const statusBreakdown: Record<string, number> = {
+      pending: 0,
+      ringing: 0,
+      accepted: 0,
+      assigned: 0,
+      document_picked_up: 0,
+      out_for_delivery: 0,
+      delivered: 0,
+      cancelled: 0,
+    };
+    (statusAggregation || []).forEach((s: any) => {
+      if (s._id) statusBreakdown[s._id] = s.count;
+    });
+
+    const typeBreakdown: Record<string, number> = {
+      product_order: 0,
+      print_service: 0,
+      porter_service: 0,
+      assignment_writer: 0,
+    };
+    (typeAggregation || []).forEach((t: any) => {
+      if (t._id) typeBreakdown[t._id] = t.count;
+    });
+
+    const totalGmv = financialAggregation[0]?.totalGmv || 0;
+    const totalDeliveryFees = financialAggregation[0]?.totalDeliveryFee || 0;
+
+    return {
+      total_orders: totalOrders,
+      orders_today: todayCount,
+      total_gmv: totalGmv,
+      total_delivery_fees: totalDeliveryFees,
+      status_breakdown: statusBreakdown,
+      type_breakdown: typeBreakdown,
+    };
+  },
 };

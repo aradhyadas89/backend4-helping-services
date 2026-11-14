@@ -1,6 +1,8 @@
 import { getSupportTicketModel } from '../models/SupportTicket';
 import { NotFoundException } from '../middlewares/errorHandler';
 import { TicketStatus } from '../types';
+import { auditLogService } from './auditLogService';
+import { adminWsGateway } from '../websocket/adminWebSocket';
 
 export const supportService = {
   async getTickets(params: { status?: string; limit?: number; skip?: number }): Promise<any[]> {
@@ -22,6 +24,41 @@ export const supportService = {
     return tickets.map((t) => t.toJSON());
   },
 
+  async getTicketStats(): Promise<any> {
+    const SupportTicketModel = getSupportTicketModel();
+
+    const [totalTickets, statusAggregation] = await Promise.all([
+      SupportTicketModel.countDocuments().catch(() => 0),
+      SupportTicketModel.aggregate([
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 },
+          },
+        },
+      ]).catch(() => []),
+    ]);
+
+    const statusBreakdown: Record<string, number> = {
+      pending: 0,
+      in_progress: 0,
+      solved: 0,
+      closed: 0,
+    };
+
+    (statusAggregation || []).forEach((s: any) => {
+      if (s._id && statusBreakdown[s._id] !== undefined) {
+        statusBreakdown[s._id] = s.count;
+      }
+    });
+
+    return {
+      total_tickets: totalTickets,
+      open_tickets: (statusBreakdown.pending || 0) + (statusBreakdown.in_progress || 0),
+      status_breakdown: statusBreakdown,
+    };
+  },
+
   async updateTicketStatus(
     ticketId: string,
     status: TicketStatus,
@@ -41,6 +78,7 @@ export const supportService = {
       throw new NotFoundException(`Support ticket not found: ${ticketId}`);
     }
 
+    const previousStatus = ticket.status;
     ticket.status = status;
     if (adminNotes) ticket.admin_notes = adminNotes;
     if (status === 'solved' || status === 'closed') {
@@ -48,6 +86,27 @@ export const supportService = {
     }
 
     await ticket.save();
+
+    // Broadcast WebSocket event
+    adminWsGateway.broadcast('ticket_status_updated', {
+      ticket_id: ticket.ticket_id,
+      status: ticket.status,
+      previous_status: previousStatus,
+    });
+
+    // Record Immutable Audit Log
+    await auditLogService.recordAction({
+      adminEmail: 'helpingservicesteam@gmail.com',
+      action: 'UPDATE_TICKET_STATUS',
+      resourceType: 'support',
+      resourceId: ticket.ticket_id,
+      details: {
+        previousStatus,
+        newStatus: ticket.status,
+        adminNotes: adminNotes || '',
+      },
+    });
+
     return ticket.toJSON();
   },
 };

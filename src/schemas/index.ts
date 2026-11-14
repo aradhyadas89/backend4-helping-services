@@ -9,6 +9,20 @@ export const adminOtpVerifySchema = z.object({
   otp: z.string().min(4, 'OTP must be at least 4 digits').max(10, 'OTP is too long').trim(),
 });
 
+export const createUserAdminSchema = z.object({
+  name: z.string().min(2, 'Name must have at least 2 characters').trim(),
+  email: z.string().email('Please enter a valid email address').toLowerCase().trim(),
+  mobile: z.string().optional(),
+  phone: z.string().optional(),
+  college: z.string().optional(),
+  collegeName: z.string().optional(),
+  address: z.string().optional(),
+  currentAddress: z.string().optional(),
+  role: z.enum(['user', 'partner', 'admin']).optional().default('user'),
+  is_active: z.boolean().optional().default(true),
+  password: z.string().min(6).optional(),
+});
+
 export const updateUserStatusSchema = z.object({
   is_active: z.boolean(),
 });
@@ -22,8 +36,28 @@ export const verifyPartnerSchema = z.object({
   rejection_reason: z.string().optional(),
 });
 
+export const togglePartnerBlockSchema = z.object({
+  is_blocked: z.boolean(),
+  reason: z.string().optional(),
+});
+
 export const assignPartnerSchema = z.object({
   partner_id: z.string().min(1, 'Partner ID is required').trim(),
+});
+
+export const updateOrderStatusSchema = z.object({
+  status: z.enum([
+    'pending',
+    'ringing',
+    'accepted',
+    'assigned',
+    'document_picked_up',
+    'dispatched',
+    'out_for_delivery',
+    'delivered',
+    'cancelled',
+  ]),
+  notes: z.string().optional(),
 });
 
 export const createProductSchema = z.object({

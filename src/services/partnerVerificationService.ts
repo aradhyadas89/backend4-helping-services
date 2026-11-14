@@ -203,4 +203,158 @@ export const partnerVerificationService = {
     await partner.save();
     return partner.toJSON();
   },
+
+  async togglePartnerBlock(identifier: string, isBlocked: boolean, reason?: string): Promise<any> {
+    const PartnerModel = getPartnerModel();
+
+    let partner = null;
+    if (identifier.match(/^[0-9a-fA-F]{24}$/)) {
+      partner = await PartnerModel.findById(identifier);
+    }
+    if (!partner) {
+      partner = await PartnerModel.findOne({
+        $or: [{ partnerId: identifier }, { userId: identifier }],
+      });
+    }
+
+    if (!partner) {
+      throw new NotFoundException(`Partner not found: ${identifier}`);
+    }
+
+    partner.isBlocked = isBlocked;
+    if (isBlocked && partner.isOnline) {
+      partner.isOnline = false;
+    }
+
+    if (reason) {
+      partner.rejectionReason = isBlocked ? `Suspension: ${reason}` : null;
+    }
+
+    await partner.save();
+
+    // Broadcast WebSocket event for real-time fleet UI sync
+    adminWsGateway.broadcast('partner_status_changed', {
+      partner_id: partner.partnerId || partner._id.toString(),
+      is_blocked: isBlocked,
+      is_online: partner.isOnline,
+      reason,
+    });
+
+    // Record Immutable Audit Log
+    await auditLogService.recordAction({
+      adminEmail: 'helpingservicesteam@gmail.com',
+      action: isBlocked ? 'BLOCK_PARTNER' : 'UNBLOCK_PARTNER',
+      resourceType: 'partner',
+      resourceId: partner.partnerId || partner._id.toString(),
+      details: {
+        partnerName: partner.name,
+        is_blocked: isBlocked,
+        reason: reason || (isBlocked ? 'Administrative suspension' : 'Administrative clearance'),
+      },
+    });
+
+    return partner.toJSON();
+  },
+
+  async getPartnerStats(): Promise<any> {
+    const PartnerModel = getPartnerModel();
+
+    const [
+      totalPartners,
+      pendingCount,
+      approvedCount,
+      rejectedCount,
+      onlineCount,
+      blockedCount,
+      modeAggregation,
+    ] = await Promise.all([
+      PartnerModel.countDocuments({ isDeleted: false }).catch(() => 0),
+      PartnerModel.countDocuments({ approvalStatus: 'pending', isDeleted: false }).catch(() => 0),
+      PartnerModel.countDocuments({ approvalStatus: 'approved', isDeleted: false }).catch(() => 0),
+      PartnerModel.countDocuments({ approvalStatus: 'rejected', isDeleted: false }).catch(() => 0),
+      PartnerModel.countDocuments({ isOnline: true, isBlocked: false, isDeleted: false }).catch(() => 0),
+      PartnerModel.countDocuments({ isBlocked: true, isDeleted: false }).catch(() => 0),
+      PartnerModel.aggregate([
+        { $match: { isDeleted: false } },
+        {
+          $group: {
+            _id: { $ifNull: ['$deliveryMode', { $ifNull: ['$vehicleType', 'bicycle'] }] },
+            count: { $sum: 1 },
+          },
+        },
+      ]).catch(() => []),
+    ]);
+
+    const deliveryModes: Record<string, number> = {};
+    (modeAggregation || []).forEach((m: any) => {
+      if (m._id) {
+        deliveryModes[String(m._id).toLowerCase()] = m.count;
+      }
+    });
+
+    return {
+      total_partners: totalPartners,
+      pending_verifications: pendingCount,
+      approved_partners: approvedCount,
+      rejected_partners: rejectedCount,
+      online_partners: onlineCount,
+      blocked_partners: blockedCount,
+      delivery_mode_breakdown: deliveryModes,
+    };
+  },
+
+  async exportPartnersCsv(): Promise<string> {
+    const PartnerModel = getPartnerModel();
+    const partners = await PartnerModel.find({ isDeleted: false })
+      .sort({ createdAt: -1 })
+      .limit(1000);
+
+    const headers = [
+      'Partner ID',
+      'Name',
+      'Email',
+      'Phone',
+      'Delivery Mode',
+      'Approval Status',
+      'KYC Status',
+      'Is Online',
+      'Is Blocked',
+      'Wallet Balance',
+      'Total Deliveries',
+      'Rating',
+      'College',
+      'Created At',
+    ];
+
+    const escapeCsv = (val: any) => {
+      if (val === null || val === undefined) return '';
+      const str = String(val);
+      if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+
+    const rows = partners.map((p) => [
+      p.partnerId || p._id.toString(),
+      p.name,
+      p.email,
+      p.phone,
+      p.deliveryMode || p.vehicleType || 'bicycle',
+      p.approvalStatus,
+      p.kycStatus,
+      p.isOnline ? 'YES' : 'NO',
+      p.isBlocked ? 'YES' : 'NO',
+      p.walletBalance || 0,
+      p.totalDeliveries || 0,
+      p.rating || 5.0,
+      p.collegeName || '',
+      p.createdAt ? new Date(p.createdAt).toISOString() : '',
+    ]);
+
+    return [
+      headers.join(','),
+      ...rows.map((r) => r.map(escapeCsv).join(',')),
+    ].join('\n');
+  },
 };

@@ -1,6 +1,6 @@
 import { Router, Response, NextFunction } from 'express';
 import { userManagementService } from '../services/userManagementService';
-import { updateUserStatusSchema, updateUserRoleSchema } from '../schemas';
+import { updateUserStatusSchema, updateUserRoleSchema, createUserAdminSchema } from '../schemas';
 import { authenticateAdmin } from '../middlewares/auth';
 import { AuthenticatedRequest } from '../types';
 
@@ -21,6 +21,35 @@ router.get('/', async (req: AuthenticatedRequest, res: Response, next: NextFunct
       message: 'Users list retrieved successfully',
       total: users.length,
       data: users,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/v1/admin/users (Direct admin provisioning)
+router.post('/', async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const validated = createUserAdminSchema.parse(req.body);
+    const user = await userManagementService.createUser(validated);
+    res.status(201).json({
+      success: true,
+      message: 'User provisioned successfully',
+      data: user,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/admin/users/stats (User demographic breakdown & growth)
+router.get('/stats', async (_req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const stats = await userManagementService.getUserStats();
+    res.status(200).json({
+      success: true,
+      message: 'User statistics retrieved successfully',
+      data: stats,
     });
   } catch (error) {
     next(error);

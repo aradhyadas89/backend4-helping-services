@@ -8,6 +8,20 @@ const router = Router();
 
 router.use(authenticateAdmin);
 
+// GET /api/v1/admin/support-tickets/stats (Ticket volume and resolution breakdown)
+router.get('/stats', async (_req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const stats = await supportService.getTicketStats();
+    res.status(200).json({
+      success: true,
+      message: 'Support ticket statistics retrieved successfully',
+      data: stats,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // GET /api/v1/admin/support-tickets & /api/v1/support/admin/tickets
 router.get('/', async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
   try {

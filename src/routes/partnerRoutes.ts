@@ -1,12 +1,39 @@
 import { Router, Response, NextFunction } from 'express';
 import { partnerVerificationService } from '../services/partnerVerificationService';
-import { verifyPartnerSchema } from '../schemas';
+import { verifyPartnerSchema, togglePartnerBlockSchema } from '../schemas';
 import { authenticateAdmin } from '../middlewares/auth';
 import { AuthenticatedRequest } from '../types';
 
 const router = Router();
 
 router.use(authenticateAdmin);
+
+// GET /api/v1/admin/partners/stats (Fleet analytics and verification status distribution)
+router.get('/stats', async (_req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const stats = await partnerVerificationService.getPartnerStats();
+    res.status(200).json({
+      success: true,
+      message: 'Partner fleet statistics retrieved successfully',
+      data: stats,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/admin/partners/export/csv (Roster & compliance audit export)
+router.get('/export/csv', async (_req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const csvData = await partnerVerificationService.exportPartnersCsv();
+    const dateStr = new Date().toISOString().split('T')[0];
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="partner-roster-${dateStr}.csv"`);
+    res.status(200).send(csvData);
+  } catch (error) {
+    next(error);
+  }
+});
 
 // GET /api/v1/admin/partners
 router.get('/', async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
@@ -139,6 +166,28 @@ router.patch(
       res.status(200).json({
         success: true,
         message: 'Partner details updated successfully',
+        data: partner,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// PATCH /api/v1/admin/partners/:partnerId/block (Emergency freeze/unfreeze partner)
+router.patch(
+  '/:partnerId/block',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const validated = togglePartnerBlockSchema.parse(req.body);
+      const partner = await partnerVerificationService.togglePartnerBlock(
+        req.params.partnerId,
+        validated.is_blocked,
+        validated.reason
+      );
+      res.status(200).json({
+        success: true,
+        message: `Partner successfully ${validated.is_blocked ? 'blocked and taken offline' : 'unblocked'}`,
         data: partner,
       });
     } catch (error) {

@@ -14,6 +14,7 @@ import appControlRoutes, { adminAppControlRouter } from './appControlRoutes';
 import internalRoutes from './internalRoutes';
 import bridgeRoutes from './bridgeRoutes';
 import locationRoutes from './locationRoutes';
+import auditLogRoutes from './auditLogRoutes';
 
 const router = Router();
 
@@ -66,5 +67,8 @@ router.use('/admin/bridge', bridgeRoutes);
 
 // Mappls Real-Time Location & Geospatial Tracking (Users & Partners)
 router.use('/admin/locations', locationRoutes);
+
+// Immutable System Audit Logs & Administrator Trail
+router.use('/admin/audit-logs', auditLogRoutes);
 
 export default router;

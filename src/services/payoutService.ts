@@ -133,4 +133,119 @@ export const payoutService = {
 
     return updatedWithdrawal.toJSON();
   },
+
+  async getWithdrawalStats(): Promise<any> {
+    const WithdrawalModel = getWithdrawalRequestModel();
+
+    const [
+      totalRequests,
+      statusAggregation,
+      financialAggregation,
+    ] = await Promise.all([
+      WithdrawalModel.countDocuments().catch(() => 0),
+      WithdrawalModel.aggregate([
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 },
+            amount: { $sum: '$amount' },
+          },
+        },
+      ]).catch(() => []),
+      WithdrawalModel.aggregate([
+        {
+          $group: {
+            _id: null,
+            totalDisbursed: {
+              $sum: {
+                $cond: [{ $in: ['$status', ['completed', 'approved']] }, '$amount', 0],
+              },
+            },
+            pendingLiability: {
+              $sum: {
+                $cond: [{ $eq: ['$status', 'pending'] }, '$amount', 0],
+              },
+            },
+          },
+        },
+      ]).catch(() => []),
+    ]);
+
+    const statusBreakdown: Record<string, { count: number; amount: number }> = {
+      pending: { count: 0, amount: 0 },
+      approved: { count: 0, amount: 0 },
+      completed: { count: 0, amount: 0 },
+      rejected: { count: 0, amount: 0 },
+    };
+
+    (statusAggregation || []).forEach((s: any) => {
+      if (s._id && statusBreakdown[s._id]) {
+        statusBreakdown[s._id] = { count: s.count, amount: s.amount };
+      }
+    });
+
+    return {
+      total_requests: totalRequests,
+      total_disbursed_amount: financialAggregation[0]?.totalDisbursed || 0,
+      pending_liability_amount: financialAggregation[0]?.pendingLiability || 0,
+      status_breakdown: statusBreakdown,
+    };
+  },
+
+  async exportWithdrawalsCsv(): Promise<string> {
+    const WithdrawalModel = getWithdrawalRequestModel();
+    const withdrawals = await WithdrawalModel.find()
+      .sort({ createdAt: -1 })
+      .limit(1000);
+
+    const headers = [
+      'Request ID',
+      'Partner ID',
+      'Partner Name',
+      'Partner Phone',
+      'Amount',
+      'Payout Method',
+      'UPI ID',
+      'Bank Account',
+      'IFSC Code',
+      'Account Holder',
+      'Status',
+      'Transaction Reference',
+      'Admin Notes',
+      'Created At',
+      'Updated At',
+    ];
+
+    const escapeCsv = (val: any) => {
+      if (val === null || val === undefined) return '';
+      const str = String(val);
+      if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+
+    const rows = withdrawals.map((w) => [
+      w.request_id || w._id.toString(),
+      w.partner_id,
+      w.partner_name || '',
+      w.partner_phone || '',
+      w.amount,
+      w.payout_method || 'upi',
+      w.upi_id || '',
+      w.bank_account_number || '',
+      w.ifsc_code || '',
+      w.account_holder_name || '',
+      w.status,
+      w.transaction_reference || '',
+      w.admin_notes || '',
+      w.createdAt ? new Date(w.createdAt).toISOString() : '',
+      w.updatedAt ? new Date(w.updatedAt).toISOString() : '',
+    ]);
+
+    return [
+      headers.join(','),
+      ...rows.map((r) => r.map(escapeCsv).join(',')),
+    ].join('\n');
+  },
 };

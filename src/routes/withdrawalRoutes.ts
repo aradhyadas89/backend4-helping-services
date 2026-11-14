@@ -8,6 +8,33 @@ const router = Router();
 
 router.use(authenticateAdmin);
 
+// GET /api/v1/admin/withdrawals/stats (Financial liability and disbursement statistics)
+router.get('/stats', async (_req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const stats = await payoutService.getWithdrawalStats();
+    res.status(200).json({
+      success: true,
+      message: 'Withdrawal statistics retrieved successfully',
+      data: stats,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/v1/admin/withdrawals/export/csv (Financial ledger export for tax/banking reconciliation)
+router.get('/export/csv', async (_req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const csvData = await payoutService.exportWithdrawalsCsv();
+    const dateStr = new Date().toISOString().split('T')[0];
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="withdrawals-ledger-${dateStr}.csv"`);
+    res.status(200).send(csvData);
+  } catch (error) {
+    next(error);
+  }
+});
+
 // GET /api/v1/admin/withdrawals & /api/v1/wallet/admin/withdrawals
 router.get('/', async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
