@@ -15,8 +15,18 @@ import internalRoutes from './internalRoutes';
 import bridgeRoutes from './bridgeRoutes';
 import locationRoutes from './locationRoutes';
 import auditLogRoutes from './auditLogRoutes';
+import { pingService } from '../services/pingService';
 
 const router = Router();
+
+// Fast Live Ping Keepalive Probe (GET /api/v1/ping & GET /api/v1/ping/deep)
+router.get('/ping', (_req, res) => {
+  res.status(200).json(pingService.getBasicPing());
+});
+router.get('/ping/deep', async (_req, res) => {
+  const result = await pingService.getDeepLivePing();
+  res.status(result.status === 'ok' ? 200 : 503).json(result);
+});
 
 // Health Check
 router.use('/health', healthRoutes);

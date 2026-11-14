@@ -61,6 +61,25 @@ export interface MapplsEtaResult {
 class MapplsService {
   private readonly apiKey = env.MAPPLS_API_KEY;
   private readonly baseUrl = 'https://apis.mappls.com/advancedmaps/v1';
+  private readonly localTelemetryMap = new Map<string, any>();
+
+  /**
+   * Records an immediate in-memory telemetry ping so the live map feed updates in sub-milliseconds
+   */
+  recordLocalPing(ping: {
+    userId: string;
+    latitude: number;
+    longitude: number;
+    speedKmph?: number;
+    heading?: number;
+    batteryLevel?: number;
+    lastPingAt?: Date;
+  }): void {
+    this.localTelemetryMap.set(ping.userId, {
+      ...ping,
+      lastPingAt: ping.lastPingAt || new Date(),
+    });
+  }
 
   /**
    * Returns Mappls Map SDK configuration for frontend rendering
@@ -241,6 +260,10 @@ class MapplsService {
     const telemetryMap = new Map<string, any>();
     for (const pos of telemetryPositions) {
       if (pos.userId) telemetryMap.set(pos.userId, pos);
+    }
+    // Overlay real-time local live pings recorded in this sub-backend
+    for (const [key, val] of this.localTelemetryMap.entries()) {
+      telemetryMap.set(key, val);
     }
 
     // 4. Transform Partners

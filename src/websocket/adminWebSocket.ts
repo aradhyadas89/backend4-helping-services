@@ -45,8 +45,17 @@ class AdminWebSocketGateway {
       ws.on('message', (message: string) => {
         try {
           const data = JSON.parse(message.toString());
-          if (data.type === 'ping') {
-            ws.send(JSON.stringify({ type: 'pong', timestamp: Date.now() }));
+          if (data.type === 'ping' || data.type === 'live_ping') {
+            ws.send(
+              JSON.stringify({
+                type: 'pong',
+                status: 'live',
+                timestamp: Date.now(),
+                serverTime: new Date().toISOString(),
+                activeClients: this.getConnectedClientsCount(),
+                uptimeSeconds: Math.floor(process.uptime()),
+              })
+            );
           } else if (data.action === 'subscribe' && Array.isArray(data.channels)) {
             data.channels.forEach((c: string) => ws.subscriptions.add(c));
             ws.send(JSON.stringify({ type: 'subscribed', channels: Array.from(ws.subscriptions) }));
@@ -108,6 +117,10 @@ class AdminWebSocketGateway {
         }
       }
     });
+  }
+
+  getConnectedClientsCount(): number {
+    return this.wss ? this.wss.clients.size : 0;
   }
 
   close(): void {

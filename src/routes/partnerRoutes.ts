@@ -1,6 +1,7 @@
 import { Router, Response, NextFunction } from 'express';
 import { partnerVerificationService } from '../services/partnerVerificationService';
-import { verifyPartnerSchema, togglePartnerBlockSchema } from '../schemas';
+import { pingService } from '../services/pingService';
+import { verifyPartnerSchema, togglePartnerBlockSchema, liveTelemetryPingSchema } from '../schemas';
 import { authenticateAdmin } from '../middlewares/auth';
 import { AuthenticatedRequest } from '../types';
 
@@ -189,6 +190,28 @@ router.patch(
         success: true,
         message: `Partner successfully ${validated.is_blocked ? 'blocked and taken offline' : 'unblocked'}`,
         data: partner,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// POST /api/v1/admin/partners/:partnerId/ping (Live mobile partner telemetry heartbeat)
+router.post(
+  '/:partnerId/ping',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const validated = liveTelemetryPingSchema.parse({
+        ...req.body,
+        entityId: req.params.partnerId,
+        role: 'partner',
+      });
+      const result = await pingService.recordLiveLocationPing(validated);
+      res.status(200).json({
+        success: true,
+        message: 'Partner live telemetry ping acknowledged',
+        data: result,
       });
     } catch (error) {
       next(error);

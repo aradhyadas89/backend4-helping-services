@@ -2,8 +2,30 @@ import { Router, Request, Response } from 'express';
 import { env } from '../config/env';
 import { getCoreDb, getCatalogDb, getPartnerDb } from '../config/database';
 import { getRedisClient } from '../config/redis';
+import { pingService } from '../services/pingService';
 
 const router = Router();
+
+/**
+ * GET /api/v1/health/ping
+ * Ultra-fast L4/L7 keepalive probe for load balancers & CDN edge monitors
+ */
+router.get('/ping', (_req: Request, res: Response) => {
+  const result = pingService.getBasicPing();
+  res.status(200).json(result);
+});
+
+/**
+ * GET /api/v1/health/deep-ping & /api/v1/health/ping/deep
+ * Deep live round-trip latency probe across all dedicated databases, Redis, and WebSockets
+ */
+const handleDeepPing = async (_req: Request, res: Response): Promise<void> => {
+  const result = await pingService.getDeepLivePing();
+  res.status(result.status === 'ok' ? 200 : 503).json(result);
+};
+
+router.get('/deep-ping', handleDeepPing);
+router.get('/ping/deep', handleDeepPing);
 
 router.get('/', async (_req: Request, res: Response) => {
   const coreDb = getCoreDb();

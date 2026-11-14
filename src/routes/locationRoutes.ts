@@ -1,5 +1,7 @@
 import { Router, Response, NextFunction } from 'express';
 import { mapplsService } from '../services/mapplsService';
+import { pingService } from '../services/pingService';
+import { liveTelemetryPingSchema } from '../schemas';
 import { adminWsGateway } from '../websocket/adminWebSocket';
 import { authenticateAdmin } from '../middlewares/auth';
 import { AuthenticatedRequest } from '../types';
@@ -144,5 +146,44 @@ router.post(
     }
   }
 );
+
+/**
+ * POST /api/v1/admin/locations/ping & POST /api/v1/admin/locations/live-ping
+ * Ingests a real-time partner or user GPS telemetry ping, persists to DB,
+ * updates Mappls real-time map feed, and broadcasts to live WebSocket feed
+ */
+const handleLocationPing = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const validated = liveTelemetryPingSchema.parse(req.body);
+    const result = await pingService.recordLiveLocationPing(validated);
+    res.status(200).json({
+      success: true,
+      message: 'Live location telemetry ping ingested successfully',
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+router.post('/ping', handleLocationPing);
+router.post('/live-ping', handleLocationPing);
+
+/**
+ * GET /api/v1/admin/locations/ping
+ * Health probe of live location ping engine
+ */
+router.get('/ping', (_req: AuthenticatedRequest, res: Response): void => {
+  res.status(200).json({
+    success: true,
+    message: 'Live location ping ingest service is active and listening',
+    timestamp: new Date().toISOString(),
+    engine: 'Mappls Geospatial Streaming Telemetry',
+  });
+});
 
 export default router;

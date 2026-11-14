@@ -28,6 +28,14 @@ if (
 }
 
 export const storageService = {
+  get isConfigured(): boolean {
+    return Boolean(s3Client && env.CLOUDFLARE_R2_BUCKET_NAME);
+  },
+
+  get provider(): string {
+    return s3Client ? 'Cloudflare R2 (S3 API)' : 'Local File Storage';
+  },
+
   async uploadFile(
     fileBuffer: Buffer,
     fileName: string,

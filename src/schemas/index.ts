@@ -112,3 +112,22 @@ export const stopAppSchema = z.object({
   title: z.string().optional(),
   message: z.string().optional(),
 });
+
+export const liveTelemetryPingSchema = z.object({
+  entityId: z.string().min(1, 'Entity ID is required').trim(),
+  role: z.enum(['partner', 'user', 'rider', 'admin']).optional().default('partner'),
+  coordinates: z
+    .array(z.number())
+    .length(2)
+    .optional(),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  accuracy: z.number().min(0).optional(),
+  speed: z.number().min(0).optional(),
+  heading: z.number().min(0).max(360).optional(),
+  batteryLevel: z.number().min(0).max(100).optional(),
+  isCharging: z.boolean().optional(),
+  networkStatus: z.enum(['wifi', '4g', '5g', '3g', 'offline']).optional(),
+  appVersion: z.string().optional(),
+  status: z.enum(['online', 'offline', 'busy', 'delivering', 'idle']).optional().default('online'),
+});
