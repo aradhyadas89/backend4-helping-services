@@ -51,6 +51,20 @@ export function createApp(): Application {
 
   // 5. Rate Limiter (Skipped in test environment)
   if (process.env.NODE_ENV !== 'test') {
+    // Auth specific brute-force guard (30 attempts per 15 mins)
+    const authLimiter = rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 30,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: {
+        success: false,
+        message: 'Too many authentication attempts. Please wait 15 minutes before trying again.',
+      },
+    });
+    app.use(`${env.API_V1_STR}/auth/admin`, authLimiter);
+
+    // General API rate limiter (600 requests per minute)
     const limiter = rateLimit({
       windowMs: 60 * 1000,
       max: 600, // 600 requests per minute

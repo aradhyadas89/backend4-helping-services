@@ -142,4 +142,45 @@ export const adminAuthService = {
       },
     };
   },
+
+  async refreshToken(refreshTokenStr: string): Promise<{
+    access_token: string;
+    refresh_token: string;
+    token_type: string;
+    expires_in: number;
+  }> {
+    try {
+      const decoded = jwt.verify(refreshTokenStr, env.JWT_SECRET) as any;
+
+      if (!decoded.email || !env.ADMIN_ALLOWED_EMAILS.includes(decoded.email.toLowerCase())) {
+        throw new ForbiddenException('Invalid administrative refresh authorization');
+      }
+
+      const payload: AdminJwtPayload = {
+        userId: decoded.userId || `admin-${Buffer.from(decoded.email).toString('hex').slice(0, 16)}`,
+        email: decoded.email.toLowerCase(),
+        role: 'admin',
+        full_name: 'Administrator',
+      };
+
+      const newAccessToken = jwt.sign(payload, env.JWT_SECRET, {
+        expiresIn: env.JWT_EXPIRES_IN as any,
+      });
+
+      const newRefreshToken = jwt.sign(
+        { userId: payload.userId, email: payload.email, type: 'refresh' },
+        env.JWT_SECRET,
+        { expiresIn: env.JWT_REFRESH_EXPIRES_IN as any }
+      );
+
+      return {
+        access_token: newAccessToken,
+        refresh_token: newRefreshToken,
+        token_type: 'bearer',
+        expires_in: 7 * 24 * 3600,
+      };
+    } catch {
+      throw new UnauthorizedException('Expired or invalid refresh token session');
+    }
+  },
 };

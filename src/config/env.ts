@@ -104,6 +104,12 @@ const envSchema = z.object({
     .default('true')
     .transform((val) => val === 'true'),
 
+  // Google Integration (Drive & Sheets)
+  GOOGLE_SERVICE_ACCOUNT_EMAIL: z.string().optional().default(''),
+  GOOGLE_PRIVATE_KEY: z.string().optional().default(''),
+  GOOGLE_SHEET_ID: z.string().optional().default(''),
+  GOOGLE_DRIVE_FOLDER_ID: z.string().optional().default(''),
+
   // Storage
   STORAGE_PROVIDER: z.string().default('s3'),
   CLOUDFLARE_R2_ACCOUNT_ID: z.string().optional(),

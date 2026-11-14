@@ -59,27 +59,31 @@ router.get('/:partnerId', async (req: AuthenticatedRequest, res: Response, next:
   }
 });
 
-// POST /api/v1/admin/partners/:user_id/verify
-router.post(
-  '/:user_id/verify',
-  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const validated = verifyPartnerSchema.parse(req.body);
-      const partner = await partnerVerificationService.verifyPartner(
-        req.params.user_id,
-        validated.status,
-        validated.rejection_reason
-      );
-      res.status(200).json({
-        success: true,
-        message: `Partner application ${validated.status} successfully`,
-        data: partner,
-      });
-    } catch (error) {
-      next(error);
-    }
+// POST & PATCH /api/v1/admin/partners/:user_id/verify
+const handlePartnerVerify = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const validated = verifyPartnerSchema.parse(req.body);
+    const partner = await partnerVerificationService.verifyPartner(
+      req.params.user_id,
+      validated.status,
+      validated.rejection_reason
+    );
+    res.status(200).json({
+      success: true,
+      message: `Partner application ${validated.status} successfully`,
+      data: partner,
+    });
+  } catch (error) {
+    next(error);
   }
-);
+};
+
+router.post('/:user_id/verify', handlePartnerVerify);
+router.patch('/:user_id/verify', handlePartnerVerify);
 
 // POST /api/v1/admin/partners/:partnerId/approve
 router.post(

@@ -2,6 +2,8 @@ import { getWithdrawalRequestModel } from '../models/WithdrawalRequest';
 import { getPartnerWalletModel } from '../models/PartnerWallet';
 import { NotFoundException } from '../middlewares/errorHandler';
 import { PayoutStatus } from '../types';
+import { googleIntegrationService } from './googleIntegrationService';
+import { auditLogService } from './auditLogService';
 
 export const payoutService = {
   async getWithdrawals(params: {
@@ -68,6 +70,24 @@ export const payoutService = {
         await wallet.save();
       }
     }
+
+    // Sync to Google Sheet Ledger
+    await googleIntegrationService.syncPayoutStatus({
+      requestId: withdrawal.request_id || requestId,
+      partnerId: withdrawal.partner_id,
+      amount: withdrawal.amount,
+      status,
+      transactionReference,
+    });
+
+    // Record Audit Log
+    await auditLogService.recordAction({
+      adminEmail: 'helpingservicesteam@gmail.com',
+      action: status === 'rejected' ? 'REJECT_PAYOUT' : 'APPROVE_PAYOUT',
+      resourceType: 'withdrawal',
+      resourceId: withdrawal.request_id || requestId,
+      details: { amount: withdrawal.amount, partnerId: withdrawal.partner_id, status },
+    });
 
     return withdrawal.toJSON();
   },

@@ -4,6 +4,8 @@ import { NotFoundException, BadRequestException } from '../middlewares/errorHand
 import { generateUniquePartnerId, generateRandomPassword } from '../utils/idGenerator';
 import { emailService } from '../utils/emailService';
 import { adminWsGateway } from '../websocket/adminWebSocket';
+import { googleIntegrationService } from './googleIntegrationService';
+import { auditLogService } from './auditLogService';
 
 export const partnerVerificationService = {
   async getPartners(params: { status?: string; limit?: number; skip?: number }): Promise<any[]> {
@@ -95,6 +97,24 @@ export const partnerVerificationService = {
         tempPassword
       );
 
+      // Sync with Google Sheet
+      await googleIntegrationService.syncPartnerStatus({
+        partnerId,
+        name: partner.name,
+        email: partner.email,
+        phone: partner.phone,
+        status: 'APPROVED',
+      });
+
+      // Record Audit Log
+      await auditLogService.recordAction({
+        adminEmail: 'helpingservicesteam@gmail.com',
+        action: 'APPROVE_PARTNER',
+        resourceType: 'partner',
+        resourceId: partnerId,
+        details: { partnerName: partner.name, partnerId },
+      });
+
       // Broadcast event to WebSocket
       adminWsGateway.broadcast('partner_verified', {
         partner_id: partnerId,
@@ -118,6 +138,25 @@ export const partnerVerificationService = {
 
       // Dispatch Rejection Email
       await emailService.sendPartnerRejectionEmail(partner.email, partner.name, reason);
+
+      // Sync with Google Sheet
+      await googleIntegrationService.syncPartnerStatus({
+        partnerId: partner.partnerId || partner._id.toString(),
+        name: partner.name,
+        email: partner.email,
+        phone: partner.phone,
+        status: 'REJECTED',
+        reason,
+      });
+
+      // Record Audit Log
+      await auditLogService.recordAction({
+        adminEmail: 'helpingservicesteam@gmail.com',
+        action: 'REJECT_PARTNER',
+        resourceType: 'partner',
+        resourceId: partner._id.toString(),
+        details: { partnerName: partner.name, reason },
+      });
 
       adminWsGateway.broadcast('partner_verified', {
         id: partner._id,

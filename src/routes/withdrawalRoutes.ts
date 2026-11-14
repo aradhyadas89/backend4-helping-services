@@ -8,7 +8,7 @@ const router = Router();
 
 router.use(authenticateAdmin);
 
-// GET /api/v1/admin/withdrawals
+// GET /api/v1/admin/withdrawals & /api/v1/wallet/admin/withdrawals
 router.get('/', async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const status = req.query.status as string | undefined;
@@ -42,6 +42,50 @@ router.post(
       res.status(200).json({
         success: true,
         message: `Withdrawal request processed as ${validated.status}`,
+        data: withdrawal,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// PATCH /api/v1/admin/withdrawals/:request_id/approve
+router.patch(
+  '/:request_id/approve',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const withdrawal = await payoutService.processPayout(
+        req.params.request_id,
+        'approved',
+        req.body.transaction_reference || req.body.admin_reference || 'MANUAL_UPI_TRANSFER',
+        req.body.admin_notes || 'Approved by Operations Admin'
+      );
+      res.status(200).json({
+        success: true,
+        message: 'Withdrawal request approved successfully',
+        data: withdrawal,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// PATCH /api/v1/admin/withdrawals/:request_id/reject
+router.patch(
+  '/:request_id/reject',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const withdrawal = await payoutService.processPayout(
+        req.params.request_id,
+        'rejected',
+        undefined,
+        req.body.admin_notes || req.body.reason || 'Rejected by Admin'
+      );
+      res.status(200).json({
+        success: true,
+        message: 'Withdrawal request rejected and funds refunded to partner wallet',
         data: withdrawal,
       });
     } catch (error) {

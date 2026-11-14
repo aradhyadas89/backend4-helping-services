@@ -8,10 +8,10 @@ const router = Router();
 
 router.use(authenticateAdmin);
 
-// GET /api/v1/admin/support-tickets
+// GET /api/v1/admin/support-tickets & /api/v1/support/admin/tickets
 router.get('/', async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const status = req.query.status as string | undefined;
+    const status = (req.query.status as string) || (req.query.status_filter as string) || undefined;
     const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
     const skip = req.query.skip ? parseInt(req.query.skip as string, 10) : undefined;
 
@@ -41,6 +41,28 @@ router.patch(
       res.status(200).json({
         success: true,
         message: `Support ticket status updated to ${validated.status}`,
+        data: ticket,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// PATCH /api/v1/admin/support-tickets/:ticket_id/solve & /api/v1/support/admin/tickets/:ticket_id/solve
+router.patch(
+  '/:ticket_id/solve',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const adminNotes = req.body.admin_notes || 'Solved by Operations Support Administrator';
+      const ticket = await supportService.updateTicketStatus(
+        req.params.ticket_id,
+        'solved',
+        adminNotes
+      );
+      res.status(200).json({
+        success: true,
+        message: 'Support ticket resolved and marked SOLVED',
         data: ticket,
       });
     } catch (error) {

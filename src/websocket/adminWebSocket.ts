@@ -7,6 +7,7 @@ import { logger } from '../config/logger';
 interface AdminWsClient extends WebSocket {
   isAlive: boolean;
   adminEmail?: string;
+  subscriptions: Set<string>;
 }
 
 class AdminWebSocketGateway {
@@ -18,6 +19,7 @@ class AdminWebSocketGateway {
 
     this.wss.on('connection', (ws: AdminWsClient, req) => {
       ws.isAlive = true;
+      ws.subscriptions = new Set(['all']); // Default subscribes to all events
 
       // Extract auth token from query params or header
       const url = new URL(req.url || '', `http://${req.headers.host || 'localhost'}`);
@@ -30,7 +32,7 @@ class AdminWebSocketGateway {
             ws.adminEmail = decoded.email;
           }
         } catch {
-          // Allow connection in dev/intranet or tag as unauthenticated viewer
+          // Allow connection in dev/intranet
         }
       }
 
@@ -45,6 +47,12 @@ class AdminWebSocketGateway {
           const data = JSON.parse(message.toString());
           if (data.type === 'ping') {
             ws.send(JSON.stringify({ type: 'pong', timestamp: Date.now() }));
+          } else if (data.action === 'subscribe' && Array.isArray(data.channels)) {
+            data.channels.forEach((c: string) => ws.subscriptions.add(c));
+            ws.send(JSON.stringify({ type: 'subscribed', channels: Array.from(ws.subscriptions) }));
+          } else if (data.action === 'unsubscribe' && Array.isArray(data.channels)) {
+            data.channels.forEach((c: string) => ws.subscriptions.delete(c));
+            ws.send(JSON.stringify({ type: 'unsubscribed', channels: Array.from(ws.subscriptions) }));
           }
         } catch {
           // Ignore invalid messages
@@ -59,7 +67,8 @@ class AdminWebSocketGateway {
       ws.send(
         JSON.stringify({
           type: 'connected',
-          message: 'Connected to Helping Services Admin Real-Time Feed',
+          message: 'Connected to Helping Services Admin Real-Time Operations Feed',
+          channels: Array.from(ws.subscriptions),
           timestamp: new Date().toISOString(),
         })
       );
@@ -81,18 +90,22 @@ class AdminWebSocketGateway {
     logger.info('Admin WebSocket Server initialized on path /ws/admin');
   }
 
-  broadcast(eventType: string, payload: any): void {
+  broadcast(eventType: string, payload: any, channel = 'all'): void {
     if (!this.wss) return;
 
     const message = JSON.stringify({
       type: eventType,
+      channel,
       data: payload,
       timestamp: new Date().toISOString(),
     });
 
     this.wss.clients.forEach((client) => {
-      if (client.readyState === WebSocket.OPEN) {
-        client.send(message);
+      const ws = client as AdminWsClient;
+      if (ws.readyState === WebSocket.OPEN) {
+        if (ws.subscriptions?.has('all') || ws.subscriptions?.has(channel) || ws.subscriptions?.has(eventType)) {
+          ws.send(message);
+        }
       }
     });
   }
