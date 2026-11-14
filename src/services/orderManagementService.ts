@@ -2,6 +2,7 @@ import { getOrderModel } from '../models/Order';
 import { getPartnerModel } from '../models/Partner';
 import { NotFoundException, BadRequestException } from '../middlewares/errorHandler';
 import { adminWsGateway } from '../websocket/adminWebSocket';
+import { auditLogService } from './auditLogService';
 
 export const orderManagementService = {
   async getOrders(params: {
@@ -50,6 +51,10 @@ export const orderManagementService = {
     return order.toJSON();
   },
 
+  /**
+   * Forces order assignment to a designated delivery partner with strict validation.
+   * Prevents assigning unapproved/blocked partners or modifying completed/cancelled orders.
+   */
   async assignPartner(orderId: string, partnerId: string): Promise<any> {
     const OrderModel = getOrderModel();
     const PartnerModel = getPartnerModel();
@@ -66,6 +71,13 @@ export const orderManagementService = {
       throw new NotFoundException(`Order not found: ${orderId}`);
     }
 
+    // Terminal State Protection
+    if (['delivered', 'cancelled'].includes(order.status)) {
+      throw new BadRequestException(
+        `Cannot reassign order: target order is already in terminal state '${order.status}'`
+      );
+    }
+
     let partner = null;
     if (partnerId.match(/^[0-9a-fA-F]{24}$/)) {
       partner = await PartnerModel.findById(partnerId);
@@ -80,26 +92,49 @@ export const orderManagementService = {
       throw new NotFoundException(`Partner not found: ${partnerId}`);
     }
 
+    if (partner.approvalStatus !== 'approved') {
+      throw new BadRequestException('Cannot assign order to a partner whose KYC application is not approved');
+    }
+
     if (partner.isBlocked) {
       throw new BadRequestException('Cannot assign order to a blocked partner account');
     }
 
+    const previousPartnerId = order.partner_id;
     order.partner_id = partner.partnerId || partner._id.toString();
     order.partner_name = partner.name;
     order.partner_phone = partner.phone;
     order.status = 'assigned';
     await order.save();
 
+    // Broadcast real-time assignment update
     adminWsGateway.broadcast('order_assigned', {
       order_id: order.order_id,
       partner_id: order.partner_id,
       partner_name: order.partner_name,
+      previous_partner_id: previousPartnerId,
       status: order.status,
+    });
+
+    // Record Immutable Audit Log
+    await auditLogService.recordAction({
+      adminEmail: 'helpingservicesteam@gmail.com',
+      action: 'REASSIGN_ORDER',
+      resourceType: 'order',
+      resourceId: order.order_id,
+      details: {
+        partnerId: order.partner_id,
+        partnerName: order.partner_name,
+        previousPartnerId,
+      },
     });
 
     return order.toJSON();
   },
 
+  /**
+   * Unilateral administrative order cancellation with terminal validation and audit trail.
+   */
   async cancelOrder(orderId: string, reason?: string): Promise<any> {
     const OrderModel = getOrderModel();
 
@@ -115,6 +150,14 @@ export const orderManagementService = {
       throw new NotFoundException(`Order not found: ${orderId}`);
     }
 
+    if (order.status === 'delivered') {
+      throw new BadRequestException('Cannot cancel an order that has already been delivered');
+    }
+
+    if (order.status === 'cancelled') {
+      return order.toJSON(); // Idempotent return
+    }
+
     order.status = 'cancelled';
     if (reason) {
       order.special_instructions = order.special_instructions
@@ -127,6 +170,15 @@ export const orderManagementService = {
       order_id: order.order_id,
       status: 'cancelled',
       reason,
+    });
+
+    // Record Immutable Audit Log
+    await auditLogService.recordAction({
+      adminEmail: 'helpingservicesteam@gmail.com',
+      action: 'CANCEL_ORDER',
+      resourceType: 'order',
+      resourceId: order.order_id,
+      details: { reason: reason || 'Administrative Cancellation' },
     });
 
     return order.toJSON();

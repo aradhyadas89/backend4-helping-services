@@ -130,6 +130,27 @@ router.post(
   }
 );
 
+// GET /api/v1/products/low-stock (Admin Only)
+router.get(
+  '/low-stock',
+  authenticateAdmin,
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const threshold = req.query.threshold ? parseInt(req.query.threshold as string, 10) : 10;
+      const products = await catalogService.getLowStockProducts(threshold);
+      res.status(200).json({
+        success: true,
+        message: 'Low-stock inventory alert list',
+        threshold,
+        total: products.length,
+        data: products,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 // GET /api/v1/products/:id/image (Direct Public Image Stream)
 router.get('/:id/image', async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -202,6 +223,29 @@ router.put(
       res.status(200).json({
         success: true,
         message: 'Product updated successfully',
+        data: product,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// PATCH /api/v1/products/:id/adjust-stock (Admin Only - Atomic Delta Adjustment)
+router.patch(
+  '/:id/adjust-stock',
+  authenticateAdmin,
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const delta = parseInt(req.body.delta, 10);
+      if (isNaN(delta) || delta === 0) {
+        throw new BadRequestException('Delta must be a non-zero integer (+ to restock, - to deduct)');
+      }
+
+      const product = await catalogService.adjustStock(req.params.id, delta);
+      res.status(200).json({
+        success: true,
+        message: `Inventory stock adjusted by ${delta > 0 ? '+' : ''}${delta}`,
         data: product,
       });
     } catch (error) {

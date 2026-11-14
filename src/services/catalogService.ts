@@ -120,6 +120,67 @@ export const catalogService = {
     return product.toJSON();
   },
 
+  /**
+   * Retrieves products with inventory at or below the safety threshold.
+   */
+  async getLowStockProducts(threshold = 10): Promise<any[]> {
+    const ProductModel = getProductModel();
+    const products = await ProductModel.find({
+      stock_quantity: { $lte: threshold },
+    })
+      .sort({ stock_quantity: 1 })
+      .lean();
+
+    return products;
+  },
+
+  /**
+   * Atomically adjusts inventory counts (+ or -) with boundary protection.
+   * Prevents stock from dipping below zero.
+   */
+  async adjustStock(productId: string, delta: number): Promise<any> {
+    const ProductModel = getProductModel();
+
+    if (delta < 0) {
+      // Ensure sufficient stock before deducting
+      const updated = await ProductModel.findOneAndUpdate(
+        {
+          _id: productId,
+          stock_quantity: { $gte: Math.abs(delta) },
+        },
+        {
+          $inc: {
+            stock_quantity: delta,
+            inventory_count: delta,
+          },
+        },
+        { new: true }
+      );
+
+      if (!updated) {
+        throw new Error('Insufficient inventory stock to complete deduction');
+      }
+      return updated.toJSON();
+    }
+
+    const updated = await ProductModel.findByIdAndUpdate(
+      productId,
+      {
+        $inc: {
+          stock_quantity: delta,
+          inventory_count: delta,
+        },
+      },
+      { new: true }
+    );
+
+    if (!updated) {
+      throw new NotFoundException(`Product not found with ID: ${productId}`);
+    }
+
+    return updated.toJSON();
+  },
+
   async deleteProduct(productId: string): Promise<void> {
     const ProductModel = getProductModel();
     const result = await ProductModel.findByIdAndDelete(productId);

@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { getAdminOtpModel } from '../models/AdminOtp';
 import { emailService } from '../utils/emailService';
-import { generateNumericOtp } from '../utils/idGenerator';
+import { generateNumericOtp, timingSafeEqualString } from '../utils/idGenerator';
 import {
   BadRequestException,
   ForbiddenException,
@@ -98,18 +98,33 @@ export const adminAuthService = {
       throw new BadRequestException('Too many incorrect attempts. Please request a new OTP');
     }
 
-    const isDevMatch = env.ADMIN_DEV_OTP_ENABLED && otp.trim() === env.ADMIN_DEV_OTP;
-    const isExactMatch = otpRecord.otp === otp.trim();
+    const isDevMatch = env.ADMIN_DEV_OTP_ENABLED && timingSafeEqualString(otp, env.ADMIN_DEV_OTP);
+    const isExactMatch = timingSafeEqualString(otpRecord.otp, otp);
 
     if (!isExactMatch && !isDevMatch) {
-      otpRecord.attempts += 1;
-      await otpRecord.save();
+      // Atomic increment to prevent race conditions on brute-force attempts
+      const updatedRecord = await AdminOtpModel.findByIdAndUpdate(
+        otpRecord._id,
+        { $inc: { attempts: 1 } },
+        { new: true }
+      );
+      if (updatedRecord && updatedRecord.attempts >= 5) {
+        await AdminOtpModel.deleteOne({ _id: otpRecord._id });
+        throw new BadRequestException('Too many incorrect attempts. Please request a new OTP');
+      }
       throw new UnauthorizedException('Invalid OTP passcode provided');
     }
 
-    // Mark OTP as used
-    otpRecord.isUsed = true;
-    await otpRecord.save();
+    // Atomic compare-and-swap consumption to prevent OTP replay
+    const consumed = await AdminOtpModel.findOneAndUpdate(
+      { _id: otpRecord._id, isUsed: false },
+      { $set: { isUsed: true } },
+      { new: true }
+    );
+
+    if (!consumed) {
+      throw new UnauthorizedException('This OTP has already been consumed. Please request a fresh passcode');
+    }
 
     // Generate JWT token
     const payload: AdminJwtPayload = {

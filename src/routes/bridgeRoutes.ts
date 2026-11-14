@@ -7,6 +7,32 @@ const router = Router();
 
 router.use(authenticateAdmin);
 
+// GET /api/v1/admin/bridge/orders (Batched enriched orders)
+router.get(
+  '/orders',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const status = req.query.status as string | undefined;
+      const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
+      const skip = req.query.skip ? parseInt(req.query.skip as string, 10) : undefined;
+
+      const result = await crossDbBridgeService.getEnrichedOrdersBatch({ status, limit, skip });
+      res.status(200).json({
+        success: true,
+        message: 'Batched orders enriched via 2-Database Bridge successfully',
+        data: result.orders,
+        meta: {
+          total: result.total,
+          limit: result.limit,
+          skip: result.skip,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 // GET /api/v1/admin/bridge/order/:order_id/enriched
 router.get(
   '/order/:order_id/enriched',

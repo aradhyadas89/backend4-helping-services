@@ -67,6 +67,11 @@ export const dashboardService = {
     const totalDeliveryFees = revenueStats[0]?.totalDeliveryFee || 0;
     const platformCommission = Math.round(totalGmv * 0.1); // 10% platform revenue cut
 
+    // Safe mathematical ratio metrics (guarded against division by zero)
+    const fulfillmentRate = totalOrders > 0 ? Math.round((deliveredOrders / totalOrders) * 100) : 0;
+    const activeFleetRatio = totalPartners > 0 ? Math.round((onlinePartners / totalPartners) * 100) : 0;
+    const averageOrderValue = totalOrders > 0 ? Math.round(totalGmv / totalOrders) : 0;
+
     const overview = {
       total_users: totalUsers,
       total_partners: totalPartners,
@@ -82,6 +87,9 @@ export const dashboardService = {
       total_delivery_fees: totalDeliveryFees,
       pending_withdrawals: pendingWithdrawals,
       open_support_tickets: openSupportTickets,
+      fulfillment_rate: fulfillmentRate,
+      active_fleet_ratio: activeFleetRatio,
+      average_order_value: averageOrderValue,
     };
 
     const formattedRecentOrders = (recentOrders || []).map((o: any) => ({
@@ -188,15 +196,45 @@ export const dashboardService = {
   async getTrafficAnalytics(): Promise<any> {
     const OrderModel = getOrderModel();
 
-    const orderTypeBreakdown = await OrderModel.aggregate([
-      {
-        $group: {
-          _id: '$order_type',
-          count: { $sum: 1 },
-          totalValue: { $sum: '$total_amount' },
+    const [orderTypeBreakdown, hourlyAggregation] = await Promise.all([
+      OrderModel.aggregate([
+        {
+          $group: {
+            _id: '$order_type',
+            count: { $sum: 1 },
+            totalValue: { $sum: '$total_amount' },
+          },
         },
-      },
-    ]).catch(() => []);
+      ]).catch(() => []),
+
+      OrderModel.aggregate([
+        {
+          $project: {
+            hour: { $hour: '$createdAt' },
+          },
+        },
+        {
+          $group: {
+            _id: '$hour',
+            orders: { $sum: 1 },
+          },
+        },
+      ]).catch(() => []),
+    ]);
+
+    const hourMap = new Map<number, number>();
+    for (const h of hourlyAggregation) {
+      if (typeof h._id === 'number') {
+        hourMap.set(h._id, h.orders);
+      }
+    }
+
+    const intervals = [8, 10, 12, 14, 16, 18, 20, 22];
+    const hourly_distribution = intervals.map((hour) => {
+      const padded = hour.toString().padStart(2, '0') + ':00';
+      const count = (hourMap.get(hour) || 0) + (hourMap.get(hour + 1) || 0);
+      return { hour: padded, orders: count };
+    });
 
     return {
       order_types: orderTypeBreakdown.map((b) => ({
@@ -204,16 +242,7 @@ export const dashboardService = {
         count: b.count,
         volume: b.totalValue,
       })),
-      hourly_distribution: [
-        { hour: '08:00', orders: 12 },
-        { hour: '10:00', orders: 28 },
-        { hour: '12:00', orders: 45 },
-        { hour: '14:00', orders: 38 },
-        { hour: '16:00', orders: 42 },
-        { hour: '18:00', orders: 65 },
-        { hour: '20:00', orders: 54 },
-        { hour: '22:00', orders: 22 },
-      ],
+      hourly_distribution,
     };
   },
 };

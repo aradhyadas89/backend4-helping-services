@@ -1,6 +1,6 @@
 import { getWithdrawalRequestModel } from '../models/WithdrawalRequest';
 import { getPartnerWalletModel } from '../models/PartnerWallet';
-import { NotFoundException } from '../middlewares/errorHandler';
+import { NotFoundException, BadRequestException } from '../middlewares/errorHandler';
 import { PayoutStatus } from '../types';
 import { googleIntegrationService } from './googleIntegrationService';
 import { auditLogService } from './auditLogService';
@@ -29,6 +29,10 @@ export const payoutService = {
     return withdrawals.map((w) => w.toJSON());
   },
 
+  /**
+   * Processes a partner payout with atomic state transitions and idempotency guards.
+   * Prevents double settlement and race-condition wallet balance corruption.
+   */
   async processPayout(
     requestId: string,
     status: PayoutStatus,
@@ -49,46 +53,84 @@ export const payoutService = {
       throw new NotFoundException(`Withdrawal request not found: ${requestId}`);
     }
 
-    withdrawal.status = status;
-    if (transactionReference) withdrawal.transaction_reference = transactionReference;
-    if (adminNotes) withdrawal.admin_notes = adminNotes;
-    await withdrawal.save();
+    // Idempotency & Terminal State Guard
+    if (withdrawal.status !== 'pending') {
+      throw new BadRequestException(
+        `Withdrawal request has already been processed and is in terminal state: '${withdrawal.status}'`
+      );
+    }
 
-    // Reconcile Partner Wallet
+    // Atomic compare-and-swap status transition
+    const updatedWithdrawal = await WithdrawalModel.findOneAndUpdate(
+      {
+        _id: withdrawal._id,
+        status: 'pending',
+      },
+      {
+        $set: {
+          status,
+          transaction_reference: transactionReference || withdrawal.transaction_reference,
+          admin_notes: adminNotes || withdrawal.admin_notes,
+          processedAt: new Date(),
+        },
+      },
+      { new: true }
+    );
+
+    if (!updatedWithdrawal) {
+      throw new BadRequestException(
+        'Concurrent modification conflict: withdrawal request was already processed by another administrator'
+      );
+    }
+
+    // Atomic Partner Wallet Reconciliation using $inc
     const PartnerWalletModel = getPartnerWalletModel();
-    const wallet = await PartnerWalletModel.findOne({ partnerId: withdrawal.partner_id });
-
-    if (wallet) {
-      if (status === 'completed' || status === 'approved') {
-        wallet.pendingWithdrawals = Math.max(0, wallet.pendingWithdrawals - withdrawal.amount);
-        wallet.totalWithdrawn = (wallet.totalWithdrawn || 0) + withdrawal.amount;
-        await wallet.save();
-      } else if (status === 'rejected') {
-        // Refund back to active wallet balance
-        wallet.pendingWithdrawals = Math.max(0, wallet.pendingWithdrawals - withdrawal.amount);
-        wallet.balance = (wallet.balance || 0) + withdrawal.amount;
-        await wallet.save();
-      }
+    if (status === 'completed' || status === 'approved') {
+      await PartnerWalletModel.findOneAndUpdate(
+        { partnerId: withdrawal.partner_id },
+        {
+          $inc: {
+            pendingWithdrawals: -withdrawal.amount,
+            totalWithdrawn: withdrawal.amount,
+          },
+        }
+      );
+    } else if (status === 'rejected') {
+      // Refund escrowed funds back to active balance
+      await PartnerWalletModel.findOneAndUpdate(
+        { partnerId: withdrawal.partner_id },
+        {
+          $inc: {
+            pendingWithdrawals: -withdrawal.amount,
+            balance: withdrawal.amount,
+          },
+        }
+      );
     }
 
     // Sync to Google Sheet Ledger
     await googleIntegrationService.syncPayoutStatus({
-      requestId: withdrawal.request_id || requestId,
-      partnerId: withdrawal.partner_id,
-      amount: withdrawal.amount,
+      requestId: updatedWithdrawal.request_id || requestId,
+      partnerId: updatedWithdrawal.partner_id,
+      amount: updatedWithdrawal.amount,
       status,
       transactionReference,
     });
 
-    // Record Audit Log
+    // Record Immutable Audit Log
     await auditLogService.recordAction({
       adminEmail: 'helpingservicesteam@gmail.com',
       action: status === 'rejected' ? 'REJECT_PAYOUT' : 'APPROVE_PAYOUT',
       resourceType: 'withdrawal',
-      resourceId: withdrawal.request_id || requestId,
-      details: { amount: withdrawal.amount, partnerId: withdrawal.partner_id, status },
+      resourceId: updatedWithdrawal.request_id || requestId,
+      details: {
+        amount: updatedWithdrawal.amount,
+        partnerId: updatedWithdrawal.partner_id,
+        status,
+        transactionReference,
+      },
     });
 
-    return withdrawal.toJSON();
+    return updatedWithdrawal.toJSON();
   },
 };

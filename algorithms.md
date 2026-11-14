@@ -171,3 +171,70 @@ Traditional single-connection `$lookup` fails across decoupled cluster boundarie
    $$T_{\text{total}} \approx T_{\text{DB2}}(O) + \max\left(T_{\text{DB1}}(U), T_{\text{DB1}}(\mathbf{P})\right)$$
    reducing latency by up to $60\%$ compared to sequential hydration while maintaining complete cluster isolation.
 
+---
+
+## 6. Batched Cross-Database Hydration Algorithm ($O(N)$ Hash-Join)
+
+When an administrator browses a paginated order list (e.g. 50 orders), executing 50 individual cross-database queries triggers $100+$ network roundtrips.
+
+```
++---------------------------------------------------------------------------------------------------------+
+| STEP 1: Query Batch from DB 2                                                                           |
+| Orders = OrderModel.find().limit(50)                                                                    |
++---------------------------------------------------------------------------------------------------------+
+                                                     |
+                                                     v
++---------------------------------------------------------------------------------------------------------+
+| STEP 2: Extract Distinct Foreign Keys                                                                   |
+| U_ids = Set(orders.map(o => o.user_id)), P_ids = Set(orders.flatMap(o => o.items.map(i => i.product_id)))|
++---------------------------------------------------------------------------------------------------------+
+                                                     |
+                                                     v
++---------------------------------------------------------------------------------------------------------+
+| STEP 3: Concurrently Fetch Remote Entities from DB 1                                                    |
+| [Users, Products] = Promise.all([                                                                       |
+|   UserModel.find({ _id: { $in: U_ids } }),                                                              |
+|   ProductModel.find({ _id: { $in: P_ids } })                                                            |
+| ])                                                                                                      |
++---------------------------------------------------------------------------------------------------------+
+                                                     |
+                                                     v
++---------------------------------------------------------------------------------------------------------+
+| STEP 4: Build O(1) Memory Hash Indexes & Map in O(N)                                                    |
+| userMap = Map(users.map(u => [u._id, u])), productMap = Map(products.map(p => [p._id, p]))             |
+| EnrichedList = Orders.map(o => Assemble(o, userMap.get(o.user_id), o.items.map(p => productMap.get(p))))|
++---------------------------------------------------------------------------------------------------------+
+```
+
+Total Database RTT: Exactly **2 RTTs** (independent of batch size $N$).
+
+---
+
+## 7. Constant-Time Authentication & Atomic Brute-Force Lockout
+
+### Timing-Safe Evaluation
+To defeat timing analysis side-channel attacks on OTP evaluation:
+$$T(\text{compare}(A, B)) = C \quad \forall A, B \text{ with } |A| = |B|$$
+implemented via `crypto.timingSafeEqual` in `timingSafeEqualString`.
+
+### Atomic Compare-And-Swap (CAS) Lockout
+Incorrect OTP verification atomically increments the attempt counter:
+$$\text{AdminOtpModel}.\text{findByIdAndUpdate}(\text{id}, \{ \$inc: \{ \text{attempts}: 1 \} \})$$
+If $\text{attempts} \ge 5$, the token is immediately pruned from the database, precluding concurrent brute-force race conditions.
+
+---
+
+## 8. Financial Reconciliation & Double-Spending Prevention
+
+To prevent double-spending or wallet corruption on payout approvals:
+1. **Precondition State Check**:
+   $$\text{status}_{\text{current}} = \text{'pending'}$$
+2. **Atomic CAS Transition**:
+   $$\text{WithdrawalModel}.\text{findOneAndUpdate}(\{ \text{\_id}: id, \text{status}: \text{'pending'} \}, \{ \$set: \{ \text{status}: \text{newStatus} \} \})$$
+   Fails immediately with HTTP 400 if already transitioned by another concurrent administrator.
+3. **Atomic Virtual Wallet Settlement**:
+   $$\text{PartnerWalletModel}.\text{findOneAndUpdate}(\{ \text{partnerId} \}, \{ \$inc: \{ \text{pendingWithdrawals}: -A, \text{totalWithdrawn}: A \} \})$$
+   guaranteeing mathematical ledger conservation:
+   $$\Delta \text{Balance}_{\text{ledger}} = 0$$
+
+

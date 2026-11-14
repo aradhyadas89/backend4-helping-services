@@ -2,7 +2,14 @@ import { getAppControlModel, IAppControlDocument } from '../models/AppControl';
 import { adminWsGateway } from '../websocket/adminWebSocket';
 import { AppTargetType } from '../types';
 
+let memoryCache: { data: any; expiresAt: number } | null = null;
+const CACHE_TTL_MS = 5000; // 5 seconds high-performance in-memory cache
+
 export const appControlService = {
+  invalidateCache(): void {
+    memoryCache = null;
+  },
+
   async getOrCreateAppControl(): Promise<IAppControlDocument> {
     const AppControlModel = getAppControlModel();
     let control = await AppControlModel.findOne();
@@ -34,19 +41,39 @@ export const appControlService = {
     return control.toJSON();
   },
 
+  /**
+   * High-throughput splash screen check with microsecond in-memory caching.
+   * Completely eliminates database bottlenecks when thousands of mobile apps launch simultaneously.
+   */
   async getPublicStatus(app?: 'user' | 'partner'): Promise<any> {
+    if (memoryCache && memoryCache.expiresAt > Date.now()) {
+      const cached = memoryCache.data;
+      if (app === 'user') {
+        return { user_app: cached.user_app };
+      }
+      if (app === 'partner') {
+        return { partner_app: cached.partner_app };
+      }
+      return {
+        user_app: cached.user_app,
+        partner_app: cached.partner_app,
+      };
+    }
+
     const control = await this.getOrCreateAppControl();
+    const json = control.toJSON();
+    memoryCache = { data: json, expiresAt: Date.now() + CACHE_TTL_MS };
 
     if (app === 'user') {
-      return { user_app: control.user_app };
+      return { user_app: json.user_app };
     }
     if (app === 'partner') {
-      return { partner_app: control.partner_app };
+      return { partner_app: json.partner_app };
     }
 
     return {
-      user_app: control.user_app,
-      partner_app: control.partner_app,
+      user_app: json.user_app,
+      partner_app: json.partner_app,
     };
   },
 
@@ -77,6 +104,9 @@ export const appControlService = {
     }
 
     await control.save();
+
+    // Instant cache invalidation
+    this.invalidateCache();
 
     adminWsGateway.broadcast('app_control_changed', {
       user_app: control.user_app,
