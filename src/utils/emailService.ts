@@ -103,7 +103,7 @@ class EmailService {
   }
 
   private async sendMail(to: string, subject: string, html: string): Promise<boolean> {
-    if (!this.transporter) {
+    if (process.env.NODE_ENV === 'test' || !this.transporter) {
       logger.info(`[EmailSimulated] TO: ${to} | SUBJECT: ${subject}`);
       return true;
     }
