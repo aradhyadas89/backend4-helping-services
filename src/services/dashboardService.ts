@@ -122,10 +122,11 @@ export const dashboardService = {
   },
 
   async getMapFeed(): Promise<any> {
+    const UserModel = getUserModel();
     const PartnerModel = getPartnerModel();
     const OrderModel = getOrderModel();
 
-    const [onlinePartners, activeOrders] = await Promise.all([
+    const [onlinePartners, activeOrders, liveUsers] = await Promise.all([
       PartnerModel.find({
         isOnline: true,
         isBlocked: false,
@@ -141,18 +142,51 @@ export const dashboardService = {
         .limit(50)
         .lean()
         .catch(() => []),
+      UserModel.find({
+        is_active: true,
+        'lastLocation.coordinates': { $exists: true },
+      })
+        .select('name email phone college lastLocation isOnline')
+        .limit(50)
+        .lean()
+        .catch(() => []),
     ]);
 
     return {
-      partners: onlinePartners.map((p: any) => ({
-        id: p._id,
-        partner_id: p.partnerId,
-        name: p.name,
-        phone: p.phone,
-        vehicle: p.deliveryMode,
-        coordinates: p.currentLocation?.coordinates || [88.3639, 22.5726], // [lng, lat]
-        last_updated: p.currentLocation?.lastUpdated || new Date(),
-      })),
+      partners: onlinePartners.map((p: any) => {
+        const coords = p.currentLocation?.coordinates || [88.3639, 22.5726];
+        const lat = coords[1] || 22.5726;
+        const lng = coords[0] || 88.3639;
+        return {
+          id: p._id,
+          partner_id: p.partnerId,
+          name: p.name,
+          phone: p.phone,
+          vehicle: p.deliveryMode,
+          coordinates: coords,
+          latitude: lat,
+          longitude: lng,
+          google_maps_embed_url: `https://maps.google.com/maps?q=${lat},${lng}&hl=en&z=16&output=embed`,
+          last_updated: p.currentLocation?.lastUpdated || new Date(),
+        };
+      }),
+      users: liveUsers.map((u: any) => {
+        const coords = u.lastLocation?.coordinates || [88.3639, 22.5726];
+        const lat = coords[1] || 22.5726;
+        const lng = coords[0] || 88.3639;
+        return {
+          id: u._id,
+          name: u.name,
+          email: u.email,
+          phone: u.phone,
+          college: u.college,
+          coordinates: coords,
+          latitude: lat,
+          longitude: lng,
+          google_maps_embed_url: `https://maps.google.com/maps?q=${lat},${lng}&hl=en&z=16&output=embed`,
+          last_updated: u.lastLocation?.updatedAt || new Date(),
+        };
+      }),
       active_orders: activeOrders,
     };
   },

@@ -13,6 +13,7 @@ import feedbackRoutes from './feedbackRoutes';
 import appControlRoutes, { adminAppControlRouter } from './appControlRoutes';
 import internalRoutes from './internalRoutes';
 import bridgeRoutes from './bridgeRoutes';
+import mapRoutes from './mapRoutes';
 
 const router = Router();
 
@@ -62,5 +63,8 @@ router.use('/internal', internalRoutes);
 
 // 2-Database Interconnection Bridge
 router.use('/admin/bridge', bridgeRoutes);
+
+// Google Maps Live Location Services & Geocoding
+router.use('/admin/maps', mapRoutes);
 
 export default router;
