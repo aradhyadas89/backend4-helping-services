@@ -110,7 +110,7 @@ export function createApp(): Application {
   });
 
   // Direct Fast Keepalive Ping Probe for Render / Health Checkers
-  app.get(['/ping', '/api/ping'], (_req: Request, res: Response) => {
+  app.get(['/ping', '/api/ping', '/live-ping', '/api/live-ping'], (_req: Request, res: Response) => {
     res.status(200).json(pingService.getBasicPing());
   });
 
