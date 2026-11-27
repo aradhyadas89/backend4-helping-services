@@ -37,3 +37,5 @@ services:
         value: https://backend2-helping-serivce.onrender.com
       - key: PARTNER_SUB_BACKEND_URL
         value: https://backend3-helping-services.onrender.com
+      - key: MAIN_BACKEND_URL
+        value: https://helper-fullstack-backend-selc.onrender.com
