@@ -16,6 +16,7 @@ import bridgeRoutes from './bridgeRoutes';
 import locationRoutes from './locationRoutes';
 import auditLogRoutes from './auditLogRoutes';
 import { pingService } from '../services/pingService';
+import { renderKeepAliveService } from '../services/renderKeepAliveService';
 
 const router = Router();
 
@@ -26,6 +27,20 @@ router.get('/ping', (_req, res) => {
 router.get('/ping/deep', async (_req, res) => {
   const result = await pingService.getDeepLivePing();
   res.status(result.status === 'ok' ? 200 : 503).json(result);
+});
+router.get('/ping/status', (_req, res) => {
+  res.status(200).json({
+    ping: pingService.getBasicPing(),
+    keepAlive: renderKeepAliveService.getStatus(),
+  });
+});
+router.post('/ping/self', async (_req, res) => {
+  const result = await renderKeepAliveService.pingNow();
+  res.status(result.success ? 200 : 502).json({
+    success: result.success,
+    message: result.success ? 'Keepalive self-ping successful' : 'Keepalive self-ping failed',
+    data: result,
+  });
 });
 
 // Health Check

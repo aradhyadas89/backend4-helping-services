@@ -131,6 +131,19 @@ const envSchema = z.object({
 
   // Mappls (MapmyIndia) Geospatial & Location API
   MAPPLS_API_KEY: z.string().default('epdccakxxpiaskznoidkzaqidtjaawiodxbl'),
+
+  // Render & KeepAlive Live Ping System (Anti-Sleep for Cloud Deployments)
+  RENDER: z.string().optional(),
+  RENDER_EXTERNAL_URL: z.string().optional(),
+  AUTO_PING_ENABLED: z
+    .string()
+    .default('true')
+    .transform((val) => val === 'true'),
+  AUTO_PING_INTERVAL_MINUTES: z
+    .string()
+    .default('10')
+    .transform((val) => parseInt(val, 10)),
+  SELF_PING_URL: z.string().optional(),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

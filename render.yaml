@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: backend4-helping-services
+    runtime: node
+    plan: starter
+    region: oregon
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/v1/ping
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 8003
+      - key: HOST
+        value: 0.0.0.0
+      - key: AUTO_PING_ENABLED
+        value: "true"
+      - key: AUTO_PING_INTERVAL_MINUTES
+        value: "10"
+      - key: MONGODB_URL
+        sync: false
+      - key: MONGODB_ADMIN_GOVERNANCE_URL
+        sync: false
+      - key: MONGODB_ADMIN_OPERATIONS_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: ADMIN_SUB_BACKEND_SECRET
+        sync: false
+      - key: BACKEND_CORS_ORIGINS
+        value: '["*"]'
+      - key: MAPPLS_API_KEY
+        value: epdccakxxpiaskznoidkzaqidtjaawiodxbl

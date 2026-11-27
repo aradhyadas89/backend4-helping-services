@@ -194,4 +194,45 @@ describe('Live Ping & Real-Time Telemetry Suite', () => {
       expect(res.body.data.speed).toBe(18.0);
     });
   });
+
+  // ==========================================
+  // 4. Render Cloud Keepalive & Anti-Sleep System
+  // ==========================================
+  describe('Render Cloud Keepalive & Anti-Sleep Probes', () => {
+    it('GET /ping (root level) should respond with 200 OK for Render health checkers', async () => {
+      const res = await request(app).get('/ping');
+
+      expect(res.status).toBe(200);
+      expect(res.body.pong).toBe(true);
+      expect(res.body.status).toBe('ok');
+    });
+
+    it('GET /health (root level) should respond with 200 OK healthy status', async () => {
+      const res = await request(app).get('/health');
+
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('healthy');
+      expect(res.body.uptimeSeconds).toBeGreaterThanOrEqual(0);
+    });
+
+    it('GET /api/v1/ping/status should return consolidated ping vitals and keepalive metrics', async () => {
+      const res = await request(app).get('/api/v1/ping/status');
+
+      expect(res.status).toBe(200);
+      expect(res.body.ping).toBeDefined();
+      expect(res.body.ping.pong).toBe(true);
+      expect(res.body.keepAlive).toBeDefined();
+      expect(res.body.keepAlive.intervalMinutes).toBe(10);
+      expect(typeof res.body.keepAlive.targetUrl).toBe('string');
+    });
+
+    it('GET /api/v1/health/keepalive should report live anti-sleep worker status', async () => {
+      const res = await request(app).get('/api/v1/health/keepalive');
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.enabled).toBe(true);
+      expect(res.body.data.targetUrl).toContain('/api/v1/ping');
+    });
+  });
 });

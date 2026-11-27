@@ -5,6 +5,7 @@ import { logger } from './config/logger';
 import { connectDB, disconnectDB } from './config/database';
 import { getRedisClient } from './config/redis';
 import { adminWsGateway } from './websocket/adminWebSocket';
+import { renderKeepAliveService } from './services/renderKeepAliveService';
 
 async function bootstrap(): Promise<void> {
   try {
@@ -31,11 +32,16 @@ async function bootstrap(): Promise<void> {
       logger.info(`📡 API Gateway Ingress: http://${env.HOST}:${env.PORT}${env.API_V1_STR}`);
       logger.info(`⚡ WebSocket Real-Time Channel: ws://${env.HOST}:${env.PORT}/ws/admin`);
       logger.info(`🩺 Health Check: http://${env.HOST}:${env.PORT}${env.API_V1_STR}/health`);
+      logger.info(`🏓 Live Keepalive Ping: http://${env.HOST}:${env.PORT}${env.API_V1_STR}/ping`);
+
+      // 6. Start Render Anti-Sleep Live Keepalive Worker
+      renderKeepAliveService.start();
     });
 
-    // 6. Graceful Shutdown Handlers
+    // 7. Graceful Shutdown Handlers
     const shutdown = async (signal: string) => {
       logger.info(`Received ${signal}. Gracefully shutting down Admin Sub-Backend...`);
+      renderKeepAliveService.stop();
       adminWsGateway.close();
 
       server.close(async () => {

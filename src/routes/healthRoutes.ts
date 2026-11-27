@@ -3,6 +3,7 @@ import { env } from '../config/env';
 import { getCoreDb, getCatalogDb, getPartnerDb } from '../config/database';
 import { getRedisClient } from '../config/redis';
 import { pingService } from '../services/pingService';
+import { renderKeepAliveService } from '../services/renderKeepAliveService';
 
 const router = Router();
 
@@ -26,6 +27,30 @@ const handleDeepPing = async (_req: Request, res: Response): Promise<void> => {
 
 router.get('/deep-ping', handleDeepPing);
 router.get('/ping/deep', handleDeepPing);
+
+/**
+ * GET /api/v1/health/keepalive
+ * Render Keepalive Anti-Sleep System Status and Metrics
+ */
+router.get('/keepalive', (_req: Request, res: Response) => {
+  res.status(200).json({
+    success: true,
+    data: renderKeepAliveService.getStatus(),
+  });
+});
+
+/**
+ * POST /api/v1/health/keepalive/ping
+ * Manually dispatches an instant keepalive self-ping
+ */
+router.post('/keepalive/ping', async (_req: Request, res: Response) => {
+  const result = await renderKeepAliveService.pingNow();
+  res.status(result.success ? 200 : 502).json({
+    success: result.success,
+    message: result.success ? 'Keepalive ping executed' : 'Keepalive ping failed',
+    data: result,
+  });
+});
 
 router.get('/', async (_req: Request, res: Response) => {
   const coreDb = getCoreDb();

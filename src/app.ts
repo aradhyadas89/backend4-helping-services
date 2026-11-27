@@ -7,6 +7,7 @@ import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 import { env } from './config/env';
 import apiRouter from './routes';
+import { pingService } from './services/pingService';
 import { correlationMiddleware } from './middlewares/correlation';
 import { securitySanitizer } from './middlewares/sanitizer';
 import { errorHandler, NotFoundException } from './middlewares/errorHandler';
@@ -96,20 +97,32 @@ export function createApp(): Application {
     app.use(morgan(':date[iso] :method :url :status :response-time ms - :res[content-length]'));
   }
 
-  // 8. Base Root Route & Serverless Rewrites Alias
+  // 8. Base Root Route & Serverless/Render Keepalive Probes
   app.get(['/', '/api'], (_req: Request, res: Response) => {
     res.json({
       service: env.PROJECT_NAME,
       version: env.VERSION,
       role: 'admin-sub-backend',
       status: 'operational',
-      docs: `${env.API_V1_STR}/health`,
+      health: `${env.API_V1_STR}/health`,
+      ping: `${env.API_V1_STR}/ping`,
     });
   });
 
-  // Root Health Check Convenience Redirect
+  // Direct Fast Keepalive Ping Probe for Render / Health Checkers
+  app.get(['/ping', '/api/ping'], (_req: Request, res: Response) => {
+    res.status(200).json(pingService.getBasicPing());
+  });
+
+  // Root Health Check Route
   app.get(['/health', '/api/health'], (_req: Request, res: Response) => {
-    res.redirect(`${env.API_V1_STR}/health`);
+    res.status(200).json({
+      status: 'healthy',
+      service: env.PROJECT_NAME,
+      version: env.VERSION,
+      timestamp: new Date().toISOString(),
+      uptimeSeconds: Math.floor(process.uptime()),
+    });
   });
 
   // 9. Mount API v1 Router
