@@ -4,7 +4,7 @@
   "description": "Helping Services Admin Sub-Backend: Executive KPI Dashboard, Delivery Partner KYC Verification & Pxxxxx ID Generation, User & Role Management, Order Force-Assignment, Product Catalog Management, Partner Payout Processing, Support Ticket Triage, Feedback Moderation, and Real-Time Operations Killswitch.",
   "main": "dist/server.js",
   "engines": {
-    "node": ">=22.0.0"
+    "node": "22.x"
   },
   "scripts": {
     "dev": "tsx watch src/server.ts",

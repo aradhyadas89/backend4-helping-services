@@ -96,8 +96,8 @@ export function createApp(): Application {
     app.use(morgan(':date[iso] :method :url :status :response-time ms - :res[content-length]'));
   }
 
-  // 8. Base Root Route
-  app.get('/', (_req: Request, res: Response) => {
+  // 8. Base Root Route & Serverless Rewrites Alias
+  app.get(['/', '/api'], (_req: Request, res: Response) => {
     res.json({
       service: env.PROJECT_NAME,
       version: env.VERSION,
@@ -105,6 +105,11 @@ export function createApp(): Application {
       status: 'operational',
       docs: `${env.API_V1_STR}/health`,
     });
+  });
+
+  // Root Health Check Convenience Redirect
+  app.get(['/health', '/api/health'], (_req: Request, res: Response) => {
+    res.redirect(`${env.API_V1_STR}/health`);
   });
 
   // 9. Mount API v1 Router
