@@ -33,3 +33,7 @@ services:
         value: '["*"]'
       - key: MAPPLS_API_KEY
         value: epdccakxxpiaskznoidkzaqidtjaawiodxbl
+      - key: TELEMETRY_SUB_BACKEND_URL
+        value: https://backend2-helping-serivce.onrender.com
+      - key: PARTNER_SUB_BACKEND_URL
+        value: https://backend3-helping-services.onrender.com
