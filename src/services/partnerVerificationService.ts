@@ -90,8 +90,8 @@ export const partnerVerificationService = {
       partner.rejectionReason = null;
       await partner.save();
 
-      // Dispatch official Welcome Email
-      await emailService.sendPartnerApprovalEmail(
+      // Dispatch official Welcome Email (non-blocking to approval persistence)
+      const emailSent = await emailService.sendPartnerApprovalEmail(
         partner.email,
         partner.name,
         partnerId,
@@ -113,7 +113,7 @@ export const partnerVerificationService = {
         action: 'APPROVE_PARTNER',
         resourceType: 'partner',
         resourceId: partnerId,
-        details: { partnerName: partner.name, partnerId },
+        details: { partnerName: partner.name, partnerId, emailSent },
       });
 
       // Broadcast event to WebSocket
@@ -126,6 +126,7 @@ export const partnerVerificationService = {
       const json = partner.toJSON();
       // Include temporary password once for administrative visibility
       (json as any).generated_temp_password = tempPassword;
+      (json as any).email_sent = emailSent;
       return json;
     } else if (action === 'rejected') {
       const reason =
@@ -137,8 +138,12 @@ export const partnerVerificationService = {
       partner.rejectionReason = reason;
       await partner.save();
 
-      // Dispatch Rejection Email
-      await emailService.sendPartnerRejectionEmail(partner.email, partner.name, reason);
+      // Dispatch Rejection Email (non-blocking to rejection persistence)
+      const emailSent = await emailService.sendPartnerRejectionEmail(
+        partner.email,
+        partner.name,
+        reason
+      );
 
       // Sync with Google Sheet
       await googleIntegrationService.syncPartnerStatus({
@@ -156,7 +161,7 @@ export const partnerVerificationService = {
         action: 'REJECT_PARTNER',
         resourceType: 'partner',
         resourceId: partner._id.toString(),
-        details: { partnerName: partner.name, reason },
+        details: { partnerName: partner.name, reason, emailSent },
       });
 
       adminWsGateway.broadcast('partner_verified', {
@@ -166,7 +171,9 @@ export const partnerVerificationService = {
         reason,
       });
 
-      return partner.toJSON();
+      const json = partner.toJSON();
+      (json as any).email_sent = emailSent;
+      return json;
     } else {
       partner.approvalStatus = 'pending';
       partner.kycStatus = 'submitted';

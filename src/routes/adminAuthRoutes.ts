@@ -1,9 +1,11 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { env } from '../config/env';
 import { adminAuthService } from '../services/adminAuthService';
 import { adminOtpRequestSchema, adminOtpVerifySchema } from '../schemas';
 import { authenticateAdmin } from '../middlewares/auth';
 import { AuthenticatedRequest } from '../types';
-import { BadRequestException } from '../middlewares/errorHandler';
+import { BadRequestException, ForbiddenException } from '../middlewares/errorHandler';
+import { emailService } from '../utils/emailService';
 
 const router = Router();
 
@@ -101,6 +103,57 @@ router.get(
           role: req.admin?.role,
           full_name: req.admin?.full_name || 'Helping Services Administrator',
         },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// GET /api/v1/auth/admin/email-status
+router.get(
+  '/email-status',
+  authenticateAdmin,
+  async (_req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      res.status(200).json({
+        success: true,
+        data: emailService.getDiagnostics(),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// POST /api/v1/auth/admin/test-email
+router.post(
+  '/test-email',
+  authenticateAdmin,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const targetEmail = String(req.body?.email || req.admin?.email || env.ADMIN_DEFAULT_EMAIL)
+        .toLowerCase()
+        .trim();
+
+      if (!env.ADMIN_ALLOWED_EMAILS.includes(targetEmail)) {
+        throw new ForbiddenException(
+          'Test emails can only be sent to authorized administrator email addresses'
+        );
+      }
+
+      const result = await emailService.sendMailDetailed(
+        targetEmail,
+        'Helping Services Admin Sub-Backend - Email Transport Test',
+        `<p>Email delivery verification succeeded at ${new Date().toISOString()}.</p>`
+      );
+
+      res.status(result.success ? 200 : 503).json({
+        success: result.success,
+        message: result.success
+          ? `Test email dispatched via ${result.provider}`
+          : 'Email delivery failed across configured transports',
+        data: result,
       });
     } catch (error) {
       next(error);

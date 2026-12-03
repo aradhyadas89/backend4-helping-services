@@ -98,7 +98,11 @@ const envSchema = z.object({
   UPSTASH_REDIS_REST_URL: z.string().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().optional(),
 
-  // SMTP Email
+  // Email Delivery (HTTPS Port-443 APIs + Hardened SMTP Fallback)
+  EMAIL_PROVIDER: z
+    .enum(['auto', 'smtp', 'brevo', 'resend', 'sendgrid', 'gmail_api', 'webhook'])
+    .default('auto'),
+  EMAIL_FROM: z.string().optional(),
   SMTP_HOST: z.string().default('smtp.gmail.com'),
   SMTP_PORT: z
     .string()
@@ -111,6 +115,21 @@ const envSchema = z.object({
     .string()
     .default('true')
     .transform((val) => val === 'true'),
+  SMTP_CONNECTION_TIMEOUT_MS: z
+    .string()
+    .default('6000')
+    .transform((val) => parseInt(val, 10)),
+
+  // HTTPS Port-443 Transactional Email Providers (Recommended for Render Free Tier where SMTP 25/465/587 are blocked)
+  BREVO_API_KEY: z.string().optional().default(''),
+  RESEND_API_KEY: z.string().optional().default(''),
+  RESEND_FROM: z.string().optional().default(''),
+  SENDGRID_API_KEY: z.string().optional().default(''),
+  GMAIL_CLIENT_ID: z.string().optional().default(''),
+  GMAIL_CLIENT_SECRET: z.string().optional().default(''),
+  GMAIL_REFRESH_TOKEN: z.string().optional().default(''),
+  EMAIL_WEBHOOK_URL: z.string().optional().default(''),
+  EMAIL_WEBHOOK_SECRET: z.string().optional().default(''),
 
   // Google Integration (Drive & Sheets)
   GOOGLE_SERVICE_ACCOUNT_EMAIL: z.string().optional().default(''),

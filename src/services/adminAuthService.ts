@@ -1,14 +1,20 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
+import { logger } from '../config/logger';
 import { getAdminOtpModel } from '../models/AdminOtp';
 import { emailService } from '../utils/emailService';
 import { generateNumericOtp, timingSafeEqualString } from '../utils/idGenerator';
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
   UnauthorizedException,
 } from '../middlewares/errorHandler';
 import { AdminJwtPayload } from '../types';
+
+function isProductionRuntime(): boolean {
+  return process.env.NODE_ENV === 'production' || env.NODE_ENV === 'production';
+}
 
 export const adminAuthService = {
   async requestOtp(email: string): Promise<{ email: string; message: string; dev_otp?: string }> {
@@ -38,38 +44,57 @@ export const adminAuthService = {
       expiresAt: { $gt: new Date() },
     });
 
-    let otpCode: string;
-
-    if (env.ADMIN_DEV_OTP_ENABLED && env.NODE_ENV !== 'production') {
-      otpCode = env.ADMIN_DEV_OTP;
-    } else {
-      otpCode = generateNumericOtp(6);
-    }
+    const allowDevOtp = env.ADMIN_DEV_OTP_ENABLED && !isProductionRuntime();
+    const otpCode = allowDevOtp ? env.ADMIN_DEV_OTP : generateNumericOtp(6);
 
     const expiresAt = new Date(Date.now() + env.OTP_EXPIRES_IN_MINUTES * 60 * 1000);
 
+    let savedOtpId: any;
     if (recentOtp) {
       recentOtp.otp = otpCode;
       recentOtp.expiresAt = expiresAt;
       recentOtp.attempts = 0;
-      await recentOtp.save();
+      const saved = await recentOtp.save();
+      savedOtpId = saved._id;
     } else {
-      await AdminOtpModel.create({
+      const created = await AdminOtpModel.create({
         email: normalizedEmail,
         otp: otpCode,
         expiresAt,
         attempts: 0,
         isUsed: false,
       });
+      savedOtpId = created._id;
     }
 
-    // Send email via SMTP
-    await emailService.sendAdminOtp(normalizedEmail, otpCode);
+    // Dispatch email via configured HTTPS (Port 443) or SMTP transport
+    const emailSent = await emailService.sendAdminOtp(normalizedEmail, otpCode);
+
+    if (!emailSent) {
+      if (!allowDevOtp) {
+        await AdminOtpModel.deleteOne({ _id: savedOtpId }).catch(() => {});
+        const diagnostics = emailService.getDiagnostics();
+        const lastError = diagnostics.lastDelivery.error || 'Email delivery failed';
+        const message = diagnostics.smtpPortBlockingRisk
+          ? 'Failed to deliver admin OTP email: outbound SMTP timed out (Render Free Tier blocks ports 25/465/587). Configure an HTTPS email provider (BREVO_API_KEY, RESEND_API_KEY, SENDGRID_API_KEY, GMAIL_REFRESH_TOKEN, or EMAIL_WEBHOOK_URL) and retry.'
+          : 'Failed to deliver admin OTP email. Please verify email transport configuration and try again.';
+
+        logger.error(`[AdminAuth] Aborting OTP request for ${normalizedEmail}: ${lastError}`);
+        throw new HttpException(503, message, {
+          activeProviders: diagnostics.activeProviders,
+          smtpPortBlockingRisk: diagnostics.smtpPortBlockingRisk,
+        });
+      }
+
+      logger.warn(
+        `[AdminAuth] Email delivery failed in non-production mode for ${normalizedEmail}; returning dev_otp fallback.`
+      );
+    }
 
     return {
       email: normalizedEmail,
       message: `Admin login OTP sent to ${normalizedEmail}.`,
-      dev_otp: env.ADMIN_DEV_OTP_ENABLED ? otpCode : undefined,
+      dev_otp: allowDevOtp ? otpCode : undefined,
     };
   },
 
@@ -104,7 +129,8 @@ export const adminAuthService = {
       throw new BadRequestException('Too many incorrect attempts. Please request a new OTP');
     }
 
-    const isDevMatch = env.ADMIN_DEV_OTP_ENABLED && timingSafeEqualString(otp, env.ADMIN_DEV_OTP);
+    const allowDevOtp = env.ADMIN_DEV_OTP_ENABLED && !isProductionRuntime();
+    const isDevMatch = allowDevOtp && timingSafeEqualString(otp, env.ADMIN_DEV_OTP);
     const isExactMatch = timingSafeEqualString(otpRecord.otp, otp);
 
     if (!isExactMatch && !isDevMatch) {

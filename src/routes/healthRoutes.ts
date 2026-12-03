@@ -4,6 +4,7 @@ import { getCoreDb, getCatalogDb, getPartnerDb } from '../config/database';
 import { getRedisClient } from '../config/redis';
 import { pingService } from '../services/pingService';
 import { renderKeepAliveService } from '../services/renderKeepAliveService';
+import { emailService } from '../utils/emailService';
 
 const router = Router();
 
@@ -49,6 +50,17 @@ router.post('/keepalive/ping', async (_req: Request, res: Response) => {
     success: result.success,
     message: result.success ? 'Keepalive ping executed' : 'Keepalive ping failed',
     data: result,
+  });
+});
+
+/**
+ * GET /api/v1/health/email
+ * Reports non-sensitive email delivery diagnostics and Render SMTP risk detection
+ */
+router.get('/email', (_req: Request, res: Response) => {
+  res.status(200).json({
+    success: true,
+    data: emailService.getDiagnostics(),
   });
 });
 
